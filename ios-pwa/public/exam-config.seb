@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- URL Aplikasi Ujian FEB UNSAP di Firebase Hosting -->
+    <key>startURL</key>
+    <string>https://feb-unsap-exam.web.app/</string>
+
+    <!-- Kunci SEB: tampilan browser full screen -->
+    <key>browserViewMode</key>
+    <integer>1</integer>
+
+    <!-- iOS: aktifkan Single App Mode (Kiosk) -->
+    <key>mobileAllowSingleAppMode</key>
+    <true/>
+
+    <!-- Cegah screenshot -->
+    <key>mobileAllowScreenCapture</key>
+    <false/>
+
+    <!-- Nonaktifkan tombol keluar paksa -->
+    <key>ignoreExitKeys</key>
+    <true/>
+
+    <!-- Tampilkan task bar SEB -->
+    <key>showTaskBar</key>
+    <true/>
+
+    <!-- Izinkan keluar dengan password -->
+    <key>allowQuit</key>
+    <true/>
+
+    <!-- Hash password untuk keluar SEB (default: unsap2024) -->
+    <!-- Ganti dengan hash baru jika password diubah -->
+    <key>hashedQuitPassword</key>
+    <string>7da67c9d6764b16cbf531129a7e1904392a758f7d2db1f3a1de5525dc6224118</string>
+
+    <!-- Izinkan di virtual machine (untuk testing) -->
+    <key>allowVirtualMachine</key>
+    <true/>
+
+    <!-- iOS: nonaktifkan spell check dan autocorrect -->
+    <key>mobileEnableSpellCheck</key>
+    <false/>
+
+    <!-- iOS: nonaktifkan predictive text -->
+    <key>mobileShowDictationButton</key>
+    <false/>
+
+    <!-- Blokir akses ke URL selain domain ujian -->
+    <key>URLFilterEnable</key>
+    <true/>
+
+    <key>URLFilterRules</key>
+    <array>
+        <dict>
+            <key>action</key>
+            <integer>1</integer>
+            <key>active</key>
+            <true/>
+            <key>expression</key>
+            <string>feb-unsap-exam.web.app</string>
+            <key>regex</key>
+            <false/>
+        </dict>
+        <dict>
+            <key>action</key>
+            <integer>1</integer>
+            <key>active</key>
+            <true/>
+            <key>expression</key>
+            <string>firebase.googleapis.com</string>
+            <key>regex</key>
+            <false/>
+        </dict>
+        <dict>
+            <key>action</key>
+            <integer>1</integer>
+            <key>active</key>
+            <true/>
+            <key>expression</key>
+            <string>firestore.googleapis.com</string>
+            <key>regex</key>
+            <false/>
+        </dict>
+        <dict>
+            <key>action</key>
+            <integer>1</integer>
+            <key>active</key>
+            <true/>
+            <key>expression</key>
+            <string>res.cloudinary.com</string>
+            <key>regex</key>
+            <false/>
+        </dict>
+    </array>
+
+</dict>
+</plist>

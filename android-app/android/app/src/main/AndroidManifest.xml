@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    AndroidManifest.xml — Konfigurasi Manifest Aplikasi FEB UNSAP Exam
+    Termasuk semua izin yang dibutuhkan untuk mode ujian aman
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- ============================================================
+         IZIN JARINGAN & INTERNET
+         ============================================================ -->
+    <!-- Koneksi ke Firebase dan internet -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Memeriksa status koneksi internet -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Memeriksa info WiFi (SSID kampus) -->
+    <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
+    <!-- Butuh lokasi untuk akses SSID di Android 8.1+ -->
+    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- ============================================================
+         IZIN BIOMETRIK
+         ============================================================ -->
+    <!-- Verifikasi fingerprint / face ID -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Untuk perangkat Android lama (API < 28) -->
+    <uses-permission android:name="android.permission.USE_FINGERPRINT" />
+
+    <!-- ============================================================
+         IZIN KEAMANAN & SISTEM
+         ============================================================ -->
+    <!-- Mencegah screenshot selama ujian (FLAG_SECURE) -->
+    <!-- Tidak ada permission khusus, diset di kode -->
+
+    <!-- ============================================================
+         IZIN KAMERA (Untuk verifikasi wajah masa depan)
+         ============================================================ -->
+    <uses-permission android:name="android.permission.CAMERA" />
+
+    <!-- ============================================================
+         IZIN NOTIFIKASI (Firebase Messaging)
+         ============================================================ -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+
+    <!-- ============================================================
+         FITUR HARDWARE YANG DIBUTUHKAN
+         ============================================================ -->
+    <!-- Fingerprint reader (required untuk biometrik) -->
+    <uses-feature
+        android:name="android.hardware.fingerprint"
+        android:required="false" />
+    <!-- GPS -->
+    <uses-feature
+        android:name="android.hardware.location.gps"
+        android:required="true" />
+    <!-- Kamera (opsional untuk verifikasi wajah) -->
+    <uses-feature
+        android:name="android.hardware.camera"
+        android:required="false" />
+
+    <application
+        android:label="Ujian FEB UNSAP"
+        android:name="${applicationName}"
+        android:icon="@mipmap/ic_launcher"
+        android:enableOnBackInvokedCallback="true"
+        android:networkSecurityConfig="@xml/network_security_config"
+        android:usesCleartextTraffic="false"
+        tools:targetApi="31">
+
+        <!-- ============================================================
+             MAIN ACTIVITY — Layar utama Flutter
+             ============================================================ -->
+        <activity
+            android:name=".MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop"
+            android:taskAffinity=""
+            android:theme="@style/LaunchTheme"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"
+            android:hardwareAccelerated="true"
+            android:windowSoftInputMode="adjustResize"
+            android:screenOrientation="portrait">
+
+            <!-- Flag keamanan: cegah screenshot & screen recording -->
+            <!-- Diset via kode: window.setFlags(FLAG_SECURE, FLAG_SECURE) -->
+
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+
+            <!-- Deep link support (untuk link SEB di masa depan) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="febunsap" android:host="exam" />
+            </intent-filter>
+        </activity>
+
+        <!-- ============================================================
+             FIREBASE: Cloud Messaging Service
+             ============================================================ -->
+        <service
+            android:name="com.google.firebase.messaging.FirebaseMessagingService"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
+
+        <!-- ============================================================
+             METADATA
+             ============================================================ -->
+        <!-- Google Maps API Key -->
+        <meta-data
+            android:name="com.google.android.geo.API_KEY"
+            android:value="${MAPS_API_KEY}" />
+
+        <!-- Firebase Crashlytics (aktifkan setelah konfigurasi) -->
+        <meta-data
+            android:name="firebase_crashlytics_collection_enabled"
+            android:value="true" />
+
+        <!-- Nonaktifkan backup data ujian ke Google Drive (privasi) -->
+        <meta-data
+            android:name="android.allow_backup"
+            android:value="false" />
+
+        <!-- Flutter Android v2 Embedding -->
+        <meta-data
+            android:name="flutterEmbedding"
+            android:value="2" />
+
+        <!-- FCM Default Notification Channel -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="exam_notifications_v2" />
+
+        <!-- FCM Default Notification Icon -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@mipmap/ic_launcher" />
+
+    </application>
+</manifest>

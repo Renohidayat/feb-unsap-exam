@@ -1,0 +1,4 @@
+class s{static isSEB(){const n=new URLSearchParams(window.location.search),t=window.location.hostname==="localhost"||window.location.hostname==="127.0.0.1"||window.location.hostname.startsWith("192.168.")||window.location.hostname.startsWith("10.");if(n.get("debug")==="true"||t)return console.warn("SEB Checker: DEBUG/LOCAL MODE. Skipping SEB validation."),!0;const o=navigator.userAgent.includes("SEB"),i=window.SafeExamBrowser!==void 0;return o||i}}async function r(){const e=document.createElement("div");return e.className="screen center-content",e.innerHTML=`
+        <div class="spinner"></div>
+        <h2>Memverifikasi Safe Exam Browser...</h2>
+    `,setTimeout(()=>{s.isSEB()?localStorage.getItem("user_nim")?window.appRouter.navigate("/exam-dashboard"):window.appRouter.navigate("/login"):window.appRouter.navigate("/blocked")},1e3),e}function c(){}export{c as onUnmount,r as render};

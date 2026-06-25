@@ -1,0 +1,17 @@
+{
+  "projects": {
+    "default": "feb-unsap-exam"
+  },
+  "targets": {
+    "feb-unsap-exam": {
+      "hosting": {
+        "pwa": [
+          "feb-unsap-exam-pwa"
+        ],
+        "admin": [
+          "feb-unsap-exam-admin"
+        ]
+      }
+    }
+  }
+}

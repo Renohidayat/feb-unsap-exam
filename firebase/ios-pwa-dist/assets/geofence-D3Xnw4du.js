@@ -1,0 +1,22 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/index-C9uGEmnd.js","assets/index-tzQ8d6J2.css"])))=>i.map(i=>d[i]);
+import{_ as w}from"./index-C9uGEmnd.js";async function T(){const s=document.createElement("div");s.className="screen center-content",s.innerHTML=`
+        <div class="card center-content" style="width: 100%; max-width: 400px; padding: var(--spacing-xl);">
+            <div style="font-size: 64px; margin-bottom: var(--spacing-md);">📍</div>
+            <h2>Validasi Lokasi</h2>
+            <p class="text-secondary mb-4" style="font-size: 14px;">
+                Memastikan Anda berada di area kampus FEB UNSAP.<br>
+                <span style="color: var(--success-color);">Jaringan bebas — WiFi atau data seluler.</span>
+            </p>
+            
+            <div id="check-list" style="text-align: left; width: 100%; margin-bottom: var(--spacing-lg);">
+                <div style="display: flex; align-items: center; margin-bottom: 10px;">
+                    <span id="gps-status" style="margin-right: 10px; width: 24px; text-align: center;">⏳</span>
+                    <span>Validasi GPS</span>
+                </div>
+            </div>
+            
+            <button id="next-btn" class="btn btn-primary" style="display: none;">Lanjutkan</button>
+            <button id="retry-btn" class="btn btn-secondary" style="display: none; margin-top: 10px;">Coba Lagi</button>
+            <p id="error-msg" class="text-error mt-4" style="font-size: 14px; display: none;"></p>
+        </div>
+    `;const c=s.querySelector("#gps-status"),d=s.querySelector("#next-btn"),u=s.querySelector("#retry-btn"),i=s.querySelector("#error-msg"),h=async()=>{c.innerHTML='<span class="spinner" style="width: 16px; height: 16px; border-width: 2px; display: inline-block; margin-top: 4px;"></span>',u.style.display="none",d.style.display="none",i.style.display="none";let g=!1,p=-6.5634,m=107.7533,l=500;try{const{db:t}=await w(async()=>{const{db:e}=await import("./index-C9uGEmnd.js").then(n=>n.l);return{db:e}},__vite__mapDeps([0,1])),{collection:o,getDocs:r}=await w(async()=>{const{collection:e,getDocs:n}=await import("./index-C9uGEmnd.js").then(y=>y.j);return{collection:e,getDocs:n}},__vite__mapDeps([0,1])),a=await r(o(t,"geofence_config"));if(!a.empty){const e=a.docs[0].data();e.latitude&&(p=Number(e.latitude)),e.longitude&&(m=Number(e.longitude)),e.radius_meters&&(l=Number(e.radius_meters)),console.log("[Geofence] Config dari Firestore:",p,m,l)}}catch(t){console.warn("[Geofence] Gagal ambil config Firestore, pakai default:",t)}function x(t,o,r,a){const n=t*Math.PI/180,y=r*Math.PI/180,b=(r-t)*Math.PI/180,f=(a-o)*Math.PI/180,k=Math.sin(b/2)*Math.sin(b/2)+Math.cos(n)*Math.cos(y)*Math.sin(f/2)*Math.sin(f/2);return 6371e3*(2*Math.atan2(Math.sqrt(k),Math.sqrt(1-k)))}const v=new URLSearchParams(window.location.search),M=window.location.hostname==="localhost"||window.location.hostname==="127.0.0.1"||window.location.hostname.startsWith("192.168.")||window.location.hostname.startsWith("10."),P=navigator.userAgent.includes("SEB")&&(navigator.userAgent.includes("Windows")||navigator.userAgent.includes("Win64")||navigator.userAgent.includes("Win32")),L=v.get("debug")==="true"||M||P;try{if(L)console.log("Bypassing GPS check (debug mode)"),g=!0,c.textContent="✅";else{const t=await new Promise((r,a)=>{if(!navigator.geolocation){a({code:0,message:"Geolocation not supported by browser"});return}const e=setTimeout(()=>{a({code:3,message:"Safety timeout: GPS response took too long."})},5e3);navigator.geolocation.getCurrentPosition(n=>{clearTimeout(e),r(n)},n=>{clearTimeout(e),a(n)},{timeout:4e3,enableHighAccuracy:!0,maximumAge:0})}),o=x(t.coords.latitude,t.coords.longitude,p,m);o<=l?(g=!0,c.textContent="✅"):(c.textContent="❌",i.innerHTML=`Anda berada ${Math.round(o)} meter dari kampus. Jarak maksimal: ${l} meter.`)}}catch(t){console.warn("GPS error:",t),c.textContent="❌",t.code===1?i.innerHTML="Akses lokasi ditolak. Harap izinkan akses lokasi di pengaturan browser iOS/perangkat Anda.":t.code===2?i.innerHTML="Posisi tidak tersedia. Pastikan GPS aktif dan sinyal tidak terhalang.":t.code===3?i.innerHTML="Pencarian lokasi timeout. Pastikan GPS aktif dan coba lagi.":i.innerHTML=t.message||"Lokasi di luar jangkauan atau GPS mati."}g?d.style.display="inline-flex":(u.style.display="inline-flex",i.style.display="block")};return d.addEventListener("click",()=>{window.appRouter.navigate("/exam-dashboard")}),u.addEventListener("click",h),setTimeout(h,500),s}function A(){}export{A as onUnmount,T as render};

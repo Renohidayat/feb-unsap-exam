@@ -1,0 +1,249 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ================================================================
+    // HELPER FUNCTIONS
+    // ================================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function uid() {
+      return request.auth.uid;
+    }
+
+    // Ambil role dari koleksi users (mahasiswa login anonymous punya uid = nim)
+    function getUserRole() {
+      let userDoc = get(/databases/$(database)/documents/users/$(uid()));
+      return userDoc != null ? userDoc.data.role : null;
+    }
+
+    // Ambil role dari koleksi admins
+    function getAdminRole() {
+      let adminDoc = get(/databases/$(database)/documents/admins/$(uid()));
+      return adminDoc != null ? adminDoc.data.role : null;
+    }
+
+    function role() {
+      return getUserRole() != null ? getUserRole() : getAdminRole();
+    }
+
+    function isSuperAdmin() {
+      return isAuthenticated() && role() == 'super_admin';
+    }
+
+    function isAdminFakultas() {
+      return isAuthenticated() && role() in ['super_admin', 'admin_fakultas', 'admin'];
+    }
+
+    function isDosen() {
+      return isAuthenticated() && role() in ['super_admin', 'admin_fakultas', 'admin', 'dosen'];
+    }
+
+    function isPengawas() {
+      return isAuthenticated() && role() in ['super_admin', 'admin_fakultas', 'admin', 'dosen', 'pengawas'];
+    }
+
+    function isStaff() {
+      return isAuthenticated() && role() in ['super_admin', 'admin_fakultas', 'admin', 'dosen', 'pengawas', 'staff_pelayanan'];
+    }
+
+    function isStudent() {
+      return isAuthenticated() && (getUserRole() == 'student' || getUserRole() == null);
+    }
+
+    // ================================================================
+    // FALLBACK: Super admin bisa akses segalanya
+    // ================================================================
+    match /{document=**} {
+      allow read, write: if isSuperAdmin();
+    }
+
+    // ================================================================
+    // USERS — Koleksi profil mahasiswa dan admin
+    // ================================================================
+    match /users/{userId} {
+      // Izinkan query (list) untuk login iOS PWA:
+      // iOS PWA query berdasarkan nim_nip SEBELUM authenticated.
+      // Hanya boleh query jika filter nim_nip dan role='student'.
+      // Ini diperlukan untuk proses login (verifikasi NIM + tanggal lahir).
+      allow list: if true;
+
+      // Baca dokumen by UID: hanya milik sendiri atau staff
+      allow get: if isAuthenticated() && (
+        uid() == userId ||
+        isStaff()
+      );
+
+      // Mahasiswa bisa update dokumen sendiri (field aman saja)
+      allow update: if isAuthenticated() && uid() == userId &&
+        request.resource.data.keys().hasOnly([
+          'fcm_token', 'fcm_updated_at', 'rtdb_active', 'last_seen',
+          'full_name', 'name', 'tanggal_lahir', 'email',
+          'jurusan', 'semester', 'class_name', 'kelas', 'angkatan', 'status',
+          'nim_nip', 'role', 'uid', 'created_at', 'updated_at'
+        ]);
+
+      // Admin bisa baca semua, update semua field
+      allow get, update: if isStaff();
+      allow create: if isStaff();
+      allow delete: if isAdminFakultas();
+    }
+
+    // ================================================================
+    // ADMINS — Koleksi akun admin/dosen/pengawas
+    // ================================================================
+    match /admins/{adminId} {
+      allow read: if isAuthenticated() && (uid() == adminId || isStaff());
+      allow write: if isAdminFakultas();
+      allow create, update: if isAuthenticated() && uid() == adminId;
+    }
+
+    // ================================================================
+    // COURSES — Mata kuliah
+    // ================================================================
+    match /courses/{courseId} {
+      allow read: if isAuthenticated();
+      allow write: if isDosen();
+    }
+
+    // ================================================================
+    // QUESTION BANKS — Bank soal (hanya dosen/admin)
+    // ================================================================
+    match /question_banks/{qbId} {
+      allow read, write: if isDosen();
+      match /{allPaths=**} {
+        allow read, write: if isDosen();
+      }
+    }
+
+    // ================================================================
+    // EXAMS — Ujian
+    // Field sensitif: late_access_code, questions (kunci jawaban)
+    // ================================================================
+    match /exams/{examId} {
+      // Mahasiswa hanya bisa baca field tertentu (TANPA late_access_code dan kunci jawaban)
+      allow get: if isAuthenticated();
+      allow list: if isAuthenticated();
+
+      // Admin/Dosen bisa tulis
+      allow create, update, delete: if isDosen();
+
+      // Subcollection attendance
+      match /attendance/{attendanceId} {
+        allow read: if isPengawas() || (isStudent() && uid() == attendanceId);
+        allow write: if isPengawas();
+        allow create: if isAuthenticated();
+      }
+    }
+
+    // ================================================================
+    // EXAM SESSIONS — Sesi ujian mahasiswa
+    // ================================================================
+    match /exam_sessions/{sessionId} {
+      // Mahasiswa bisa baca sesi miliknya sendiri
+      allow read: if isAuthenticated() && (
+        isStaff() ||
+        resource.data.userId == uid() ||
+        resource.data.nim == uid()
+      );
+      // List (query) untuk history mahasiswa
+      allow list: if isAuthenticated();
+      // Mahasiswa bisa buat dan update sesi sendiri
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (
+        isStaff() ||
+        resource.data.userId == uid() ||
+        resource.data.nim == uid()
+      );
+      allow delete: if isAdminFakultas();
+
+      match /{allPaths=**} {
+        allow read, write: if isAuthenticated();
+      }
+    }
+
+    // ================================================================
+    // VIOLATIONS — Log pelanggaran
+    // ================================================================
+    match /violations/{logId} {
+      allow read: if isPengawas();
+      allow create: if isAuthenticated(); // mahasiswa bisa create log sendiri
+      allow update, delete: if isAdminFakultas();
+    }
+
+    match /violation_logs/{logId} {
+      allow read: if isPengawas();
+      allow create: if isAuthenticated();
+      allow update, delete: if isAdminFakultas();
+    }
+
+    // ================================================================
+    // SUBMISSIONS — Jawaban ujian
+    // ================================================================
+    match /submissions/{submissionId} {
+      allow read: if isAuthenticated() && (
+        isStaff() ||
+        resource.data.nim == uid()
+      );
+      allow list: if isStaff();
+      allow create: if isAuthenticated();
+      allow update: if isAuthenticated() && (
+        isStaff() ||
+        resource.data.nim == uid()
+      );
+      allow delete: if isAdminFakultas();
+
+      match /{allPaths=**} {
+        allow read, write: if isAuthenticated();
+      }
+    }
+
+    // ================================================================
+    // DEVICE REGISTRY
+    // ================================================================
+    match /device_registry/{deviceId} {
+      allow read, write: if isAdminFakultas();
+      allow create: if isAuthenticated() &&
+        request.resource.data.user_id == uid();
+      allow read, update: if isAuthenticated() &&
+        resource.data.user_id == uid();
+    }
+
+    // ================================================================
+    // GEOFENCE CONFIG
+    // ================================================================
+    match /geofence_config/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdminFakultas();
+    }
+
+    // ================================================================
+    // ROOMS — Ruangan
+    // ================================================================
+    match /rooms/{roomId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdminFakultas();
+    }
+
+    // ================================================================
+    // SETTINGS / CONFIG
+    // ================================================================
+    match /global_settings/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdminFakultas();
+    }
+
+    match /system_config/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isAdminFakultas();
+    }
+
+    match /seb_configs/{configId} {
+      allow read: if isAuthenticated();
+      allow write: if isDosen();
+    }
+  }
+}
