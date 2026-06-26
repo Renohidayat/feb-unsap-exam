@@ -12,8 +12,8 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 
 import 'firebase_options.dart';
-import 'router/app_router.dart';
-import 'services/notification_service.dart';
+import 'package:feb_unsap_exam/core/router/app_router.dart';
+import 'package:feb_unsap_exam/core/services/notification_service.dart';
 
 Future<void> main() async {
   // Pastikan Flutter binding sudah siap sebelum async code
