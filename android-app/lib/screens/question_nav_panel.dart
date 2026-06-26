@@ -71,6 +71,7 @@ class QuestionNavPanel extends ConsumerWidget {
 
                 return InkWell(
                   onTap: () {
+                    FocusScope.of(context).unfocus();
                     ref.read(examNotifierProvider.notifier).jumpToQuestion(index);
                     Navigator.pop(context);
                   },

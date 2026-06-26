@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 
 interface Props {
   children: React.ReactNode;
-  allowedRoles?: Array<"super_admin" | "admin_fakultas" | "admin" | "staff_pelayanan" | "dosen" | "pengawas">;
+  allowedRoles?: Array<"super_admin" | "admin_fakultas" | "admin" | "staff_pelayanan" | "dosen">;
 }
 
 export const ProtectedRoute = ({ children, allowedRoles }: Props) => {

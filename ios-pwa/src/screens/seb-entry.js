@@ -3,7 +3,7 @@ export async function render() {
     container.className = 'screen center-content';
     container.innerHTML = `
         <div class="card center-content" style="width: 100%; max-width: 400px; padding: var(--spacing-xl);">
-            <div style="font-size: 64px; margin-bottom: var(--spacing-md); color: var(--success-color);">🔒</div>
+            <div style="font-size: 64px; margin-bottom: var(--spacing-md); color: var(--success-color);"></div>
             <h2>SEB Aktif</h2>
             <p class="text-secondary mb-4" style="font-size: 14px;">
                 Mode ujian aman (Kiosk Mode) telah diaktifkan otomatis oleh Safe Exam Browser.

@@ -1,34 +1,51 @@
 {
-  "hosting": {
-    "site": "feb-unsap-exam",
-    "public": "ios-pwa-dist",
-    "ignore": [
-      "firebase.json",
-      "**/.*",
-      "**/node_modules/**"
-    ],
-    "headers": [
-      {
-        "source": "**/*.seb",
-        "headers": [
-          {
-            "key": "Content-Type",
-            "value": "application/seb"
-          },
-          {
-            "key": "Content-Disposition",
-            "value": "attachment"
-          }
-        ]
-      }
-    ],
-    "rewrites": [
-      {
-        "source": "**",
-        "destination": "/index.html"
-      }
-    ]
-  },
+  "hosting": [
+    {
+      "target": "pwa",
+      "public": "ios-pwa-dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "headers": [
+        {
+          "source": "**/*.seb",
+          "headers": [
+            {
+              "key": "Content-Type",
+              "value": "application/seb"
+            },
+            {
+              "key": "Content-Disposition",
+              "value": "attachment"
+            }
+          ]
+        }
+      ],
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ]
+    },
+    {
+      "target": "admin",
+      "public": "sipena-unsap-admin-dist",
+      "ignore": [
+        "firebase.json",
+        "**/.*",
+        "**/node_modules/**"
+      ],
+      "rewrites": [
+        {
+          "source": "**",
+          "destination": "/index.html"
+        }
+      ]
+    }
+  ],
   "firestore": {
     "rules": "firestore.rules",
     "indexes": "firestore.indexes.json"

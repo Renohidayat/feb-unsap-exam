@@ -1,13 +1,11 @@
 import 'dart:async';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 
 part 'timer_provider.g.dart';
 
 @riverpod
 class TimerNotifier extends _$TimerNotifier {
   Timer? _timer;
-  DateTime? _endTime;
 
   @override
   int build() {
@@ -28,7 +26,6 @@ class TimerNotifier extends _$TimerNotifier {
     final difference = scheduledEndTime.difference(serverTime).inSeconds;
 
     if (difference > 0) {
-      _endTime = scheduledEndTime;
       state = difference;
 
       _timer?.cancel();

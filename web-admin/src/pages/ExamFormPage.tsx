@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { ChevronRight, ChevronLeft, Trash2, ArrowUp, ArrowDown, Send, ImagePlus, X, Loader } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { createNotification } from '../lib/notifications';
 
 // === KONFIGURASI CLOUDINARY ===
 const CLOUDINARY_CLOUD_NAME = 'djd8wpxuu';
@@ -247,6 +248,16 @@ export const ExamFormPage = () => {
       }
 
       await batch.commit();
+
+      // Kirim notifikasi ke Admin Fakultas / Super Admin
+      await createNotification({
+        title: 'Soal Ujian Baru Menunggu Persetujuan',
+        message: `Dosen ${profile?.name || 'Dosen'} telah mengunggah soal untuk mata kuliah "${selectedCourse?.course_name || info.title || ''}" dan menunggu persetujuan.`,
+        type: 'exam_submitted',
+        targetRoles: ['super_admin', 'admin_fakultas'],
+        actionLink: '/approval-soal'
+      });
+
       alert("Berhasil dikirim ke Admin Fakultas untuk persetujuan!");
       navigate('/jadwal-ujian');
     } catch (e) {
@@ -585,8 +596,7 @@ export const ExamFormPage = () => {
                           <div className="grid grid-cols-2 gap-2 text-sm">
                             {['a','b','c','d'].map(opt => (
                               <div key={opt} className="flex items-center gap-2">
-                                <input type="radio" name={`ans_${q.id}`} checked={q.kunci_jawaban_pilgan === opt} onChange={() => updateQuestion(q.id, { kunci_jawaban_pilgan: opt as any })} />
-                                <span className="uppercase font-bold">{opt}.</span>
+                                <span className="uppercase font-bold text-slate-500 w-5">{opt}.</span>
                                 <input className="flex-1 p-1 border rounded" placeholder={`Pilihan ${opt}`} value={q.pilihan?.[opt as keyof typeof q.pilihan]} onChange={e => updateQuestion(q.id, { pilihan: { ...q.pilihan, [opt]: e.target.value } as any })} />
                               </div>
                             ))}

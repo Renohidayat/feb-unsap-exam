@@ -2,34 +2,44 @@ export async function render() {
     const container = document.createElement('div');
     container.className = 'screen center-content';
     container.innerHTML = `
-        <div class="card center-content" style="width: 100%; max-width: 400px; padding: var(--spacing-xl);">
-            <div style="font-size: 64px; margin-bottom: var(--spacing-md);">📍</div>
-            <h2>Validasi Lokasi</h2>
-            <p class="text-secondary mb-4" style="font-size: 14px;">
-                Memastikan Anda berada di area kampus FEB UNSAP.<br>
-                <span style="color: var(--success-color);">Jaringan bebas — WiFi atau data seluler.</span>
-            </p>
+        <!-- Diagonal Background Pills -->
+        <div class="diagonal-pill" style="width: 250px; height: 50px; top: -20px; left: -50px; height: 50px;"></div>
+        <div class="diagonal-pill" style="width: 300px; height: 60px; top: 120px; right: -50px; height: 60px;"></div>
+        <div class="diagonal-pill" style="width: 150px; height: 40px; top: 220px; left: -20px; height: 40px;"></div>
+
+        <div class="security-card">
+            <div class="security-icon-container">
+                <span class="security-icon">📍</span>
+            </div>
+            <h2 style="margin-bottom: 8px; color: var(--primary-color);">Validasi Lokasi</h2>
+            <p class="security-subtitle">Sistem mendeteksi posisi GPS Anda untuk memastikan Anda berada di dalam area kampus FEB UNSAP.</p>
             
-            <div id="check-list" style="text-align: left; width: 100%; margin-bottom: var(--spacing-lg);">
-                <div style="display: flex; align-items: center; margin-bottom: 10px;">
-                    <span id="gps-status" style="margin-right: 10px; width: 24px; text-align: center;">⏳</span>
-                    <span>Validasi GPS</span>
-                </div>
+            <div class="map-mockup">
+                <div class="radar" id="radar-animation"></div>
+                <div class="map-pin">📍</div>
+            </div>
+
+            <div class="geofence-check-item">
+                <span id="gps-status" class="status-dot-loading">⏳</span>
+                <span class="status-label">Validasi Koordinat GPS</span>
             </div>
             
-            <button id="next-btn" class="btn btn-primary" style="display: none;">Lanjutkan</button>
-            <button id="retry-btn" class="btn btn-secondary" style="display: none; margin-top: 10px;">Coba Lagi</button>
-            <p id="error-msg" class="text-error mt-4" style="font-size: 14px; display: none;"></p>
+            <button id="next-btn" class="btn btn-primary" style="display: none; margin-top:24px;">Lanjutkan</button>
+            <button id="retry-btn" class="btn btn-secondary" style="display: none; margin-top: 24px; text-transform:none;">Coba Lagi</button>
+            <p id="error-msg" class="text-error" style="font-size: 13.5px; margin-top: 16px; display: none; text-align: center; line-height: 1.5; font-weight: 500;"></p>
         </div>
     `;
 
     const gpsStatus = container.querySelector('#gps-status');
+    const radarAnim = container.querySelector('#radar-animation');
     const nextBtn = container.querySelector('#next-btn');
     const retryBtn = container.querySelector('#retry-btn');
     const errorMsg = container.querySelector('#error-msg');
 
     const checkLocation = async () => {
-        gpsStatus.innerHTML = '<span class="spinner" style="width: 16px; height: 16px; border-width: 2px; display: inline-block; margin-top: 4px;"></span>';
+        gpsStatus.innerHTML = '<span class="spinner-gold" style="width: 16px; height: 16px; border-width: 2px; display: inline-block;"></span>';
+        gpsStatus.className = 'status-dot-loading';
+        radarAnim.style.display = 'block';
         retryBtn.style.display = 'none';
         nextBtn.style.display = 'none';
         errorMsg.style.display = 'none';
@@ -82,8 +92,10 @@ export async function render() {
         try {
             if (isDebug) {
                 console.log('Bypassing GPS check (debug mode)');
+                await new Promise(r => setTimeout(r, 1200)); // nice delay feel
                 gpsOk = true;
                 gpsStatus.textContent = '✅';
+                gpsStatus.className = 'status-dot-success';
             } else {
                 const pos = await new Promise((resolve, reject) => {
                     if (!navigator.geolocation) {
@@ -104,14 +116,17 @@ export async function render() {
                 if (distance <= RADIUS_METERS) {
                     gpsOk = true;
                     gpsStatus.textContent = '✅';
+                    gpsStatus.className = 'status-dot-success';
                 } else {
                     gpsStatus.textContent = '❌';
+                    gpsStatus.className = 'status-dot-error';
                     errorMsg.innerHTML = `Anda berada ${Math.round(distance)} meter dari kampus. Jarak maksimal: ${RADIUS_METERS} meter.`;
                 }
             }
         } catch (e) {
             console.warn('GPS error:', e);
             gpsStatus.textContent = '❌';
+            gpsStatus.className = 'status-dot-error';
             if (e.code === 1) {
                 errorMsg.innerHTML = 'Akses lokasi ditolak. Harap izinkan akses lokasi di pengaturan browser iOS/perangkat Anda.';
             } else if (e.code === 2) {
@@ -123,6 +138,7 @@ export async function render() {
             }
         }
 
+        radarAnim.style.display = gpsOk ? 'block' : 'none';
         if (gpsOk) {
             nextBtn.style.display = 'inline-flex';
         } else {
@@ -132,7 +148,6 @@ export async function render() {
     };
 
     nextBtn.addEventListener('click', () => {
-        // Setelah geofence lulus — langsung ke dashboard
         window.appRouter.navigate('/exam-dashboard');
     });
 

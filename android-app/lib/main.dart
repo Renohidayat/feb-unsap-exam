@@ -59,7 +59,7 @@ class FebUnsapExamApp extends ConsumerWidget {
     final router = ref.watch(appRouterProvider);
 
     return MaterialApp.router(
-      title: 'Ujian FEB UNSAP',
+      title: 'SIPENA FEB',
       debugShowCheckedModeBanner: false,
 
       // === Tema Utama Aplikasi ===
@@ -70,6 +70,12 @@ class FebUnsapExamApp extends ConsumerWidget {
         ),
         useMaterial3: true,
         fontFamily: 'Roboto',
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: <TargetPlatform, PageTransitionsBuilder>{
+            TargetPlatform.android: FadePageTransitionsBuilder(),
+            TargetPlatform.iOS: FadePageTransitionsBuilder(),
+          },
+        ),
         appBarTheme: const AppBarTheme(
           elevation: 0,
           centerTitle: true,
@@ -104,6 +110,29 @@ class FebUnsapExamApp extends ConsumerWidget {
 
       // Gunakan router dari Riverpod
       routerConfig: router,
+    );
+  }
+}
+
+/// Custom page transitions builder untuk animasi perpindahan halaman yang super ringan.
+/// Menggunakan FadeTransition murni agar animasi berjalan sangat lancar (60-120 FPS)
+/// dan bebas dari kedipan (glitch/flickering) bahkan pada perangkat berspesifikasi rendah (HP kentang).
+class FadePageTransitionsBuilder extends PageTransitionsBuilder {
+  const FadePageTransitionsBuilder();
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return FadeTransition(
+      opacity: animation.drive(
+        CurveTween(curve: Curves.easeInOut),
+      ),
+      child: child,
     );
   }
 }

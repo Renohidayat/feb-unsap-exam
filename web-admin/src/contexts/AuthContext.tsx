@@ -9,7 +9,7 @@ export interface UserProfile {
   email: string;
   name: string;
   full_name?: string;
-  role: "super_admin" | "admin_fakultas" | "admin" | "staff_pelayanan" | "dosen" | "pengawas";
+  role: "super_admin" | "admin_fakultas" | "admin" | "staff_pelayanan" | "dosen";
   nim_nip: string;
 }
 

@@ -6,6 +6,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { Loader2, Printer, Save, CheckCircle2, RefreshCw } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
+import logoUnsap from '../assets/logo_unsap.png';
+
 
 interface Exam {
   id: string;
@@ -172,138 +174,261 @@ export const AbsensiPage = () => {
     }
   };
 
-  const generatePDF = () => {
+  const generatePDF = async () => {
     if (!selectedExam) return;
+
+    // Load logo sebagai base64 via canvas (compatible dengan Vite asset import)
+    const logoBase64: string = await new Promise((resolve) => {
+      const img = new Image();
+      img.crossOrigin = 'anonymous';
+      img.onload = () => {
+        const canvas = document.createElement('canvas');
+        canvas.width = img.naturalWidth;
+        canvas.height = img.naturalHeight;
+        const ctx = canvas.getContext('2d');
+        if (ctx) {
+          ctx.drawImage(img, 0, 0);
+          resolve(canvas.toDataURL('image/png').split(',')[1]);
+        } else {
+          resolve('');
+        }
+      };
+      img.onerror = () => resolve('');
+      img.src = logoUnsap;
+    });
+
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
     const date = selectedExam.start_time?.toDate ? selectedExam.start_time.toDate() : new Date();
-    const W = 210, mL = 20, mR = 20, cW = W - mL - mR;
+    const W = 210;
+    const mL = 20;
+    const mR = 20;
+    const cW = W - mL - mR;
 
-    // KOP SURAT
+    // ── KOP SURAT ────────────────────────────────────────────────────────────
+    // Logo di sebelah kiri
+    if (logoBase64) {
+      pdf.addImage(logoBase64, 'PNG', mL, 6, 22, 22);
+    }
+
+    // Teks universitas di sebelah kanan logo
+    const textX = mL + 26;
+    const textW = W - mR - textX;
+
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(15);
-    pdf.text('UNIVERSITAS SEBELAS APRIL', W/2, 16, { align: 'center' });
+    pdf.setFontSize(16);
+    pdf.setTextColor(0, 51, 153); // biru tua
+    pdf.text('UNIVERSITAS  SEBELAS  APRIL', textX + textW / 2, 12, { align: 'center' });
+
     pdf.setFontSize(13);
-    pdf.text('FAKULTAS EKONOMI DAN BISNIS', W/2, 23, { align: 'center' });
+    pdf.text('FAKULTAS EKONOMI DAN BISNIS', textX + textW / 2, 19, { align: 'center' });
+
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(8);
-    pdf.text('Alamat: Jalan Angkrek Situ No. 19 Sumedang  Telp. (0261) 202911  Fax. (0261) 210223', W/2, 29, { align: 'center' });
-    pdf.text('Website: www.feb.unsap.ac.id    Email: info@feb.unsap.ac.id', W/2, 34, { align: 'center' });
-    pdf.setLineWidth(1.2);
-    pdf.line(mL, 37, W-mR, 37);
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(0, 0, 0);
+    pdf.text(
+      'Alamat: Jalan Angkrek Situ No. 19 Sumedang  Telp. (0261) 202911  Fax. (0261) 210223',
+      textX + textW / 2, 24.5, { align: 'center' }
+    );
+    pdf.text(
+      'Website: www.feb.unsap.ac.id    Email: info@feb.unsap.ac.id',
+      textX + textW / 2, 28.5, { align: 'center' }
+    );
+
+    // Garis kop — dua garis (tebal + tipis)
+    pdf.setTextColor(0, 0, 0);
+    pdf.setDrawColor(0, 51, 153);
+    pdf.setLineWidth(1.0);
+    pdf.line(mL, 32, W - mR, 32);
     pdf.setLineWidth(0.3);
-    pdf.line(mL, 38.5, W-mR, 38.5);
+    pdf.line(mL, 33.5, W - mR, 33.5);
+    pdf.setDrawColor(0, 0, 0);
 
-    // JUDUL
+    // ── JUDUL BERITA ACARA ───────────────────────────────────────────────────
     pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(13);
-    pdf.text('BERITA ACARA', W/2, 48, { align: 'center' });
-    pdf.setFontSize(11);
-    pdf.text('UJIAN AKHIR SEMESTER (UAS)', W/2, 55, { align: 'center' });
+    pdf.setFontSize(12);
+    pdf.text('BERITA ACARA', W / 2, 44, { align: 'center' });
 
-    // PENGANTAR
+    // ── TEKS PEMBUKA ─────────────────────────────────────────────────────────
     pdf.setFont('helvetica', 'normal');
-    pdf.setFontSize(9.5);
-    const intro = 'KAMI PENGAWAS UJIAN AKHIR SEMESTER (UAS) BIDANG ILMU EKONOMI PADA FAKULTAS EKONOMI DAN BISNIS UNSAP, MENYATAKAN BAHWA :';
+    pdf.setFontSize(10);
+    const intro =
+      'KAMI PENGAWAS UJIAN AKHIR SEMESTER (UAS) BIDANG ILMU EKONOMI PADA FAKULTAS EKONOMI DAN BISNIS UNSAP, MENYATAKAN BAHWA :';
     const introLines = pdf.splitTextToSize(intro, cW);
-    pdf.text(introLines, mL, 63);
+    pdf.text(introLines, mL, 52);
 
-    // DATA UJIAN
-    const cLabel = mL, cColon = mL+62, cVal = mL+66;
-    let y = 63 + introLines.length * 5 + 2;
-    const jurusan = selectedExam.jurusan || selectedExam.prodi || '-';
-    const tingkat = selectedExam.tingkat || '-';
+    // ── DATA UJIAN (Bernomor, kolom rapi) ────────────────────────────────────
+    // Kolom: nomor | label | spasi | titik dua | nilai
+    const numX = mL;          // kolom nomor
+    const labelX = mL + 7;    // kolom label
+    const colonX = mL + 58;   // kolom titik dua
+    const valX = mL + 62;     // kolom nilai
+
+    let y = 52 + introLines.length * 5.5 + 1;
+
+    const jurusan = selectedExam.jurusan || selectedExam.prodi || '';
+    const tingkat = selectedExam.tingkat || '';
+
     const rows: [string, string][] = [
-      ['MATA UJIAN',        selectedExam.course_name || selectedExam.title || '-'],
-      ['KELAS',             selectedExam.kelas?.join(', ') || '-'],
-      ['JURUSAN',           jurusan],
-      ['DISELENGGARAKAN DI','Kampus Fakultas Ekonomi Dan Bisnis Unsap'],
-      ['PADA HARI',         formatHariTanggal(date)],
-      ['RUANG',             selectedExam.room || '-'],
-      ['WAKTU',             formatWaktu(date, selectedExam.duration_minutes)],
-      ['TAHUN AKADEMIK',    tahunAkademik || '-'],
-      ['TINGKAT / SEMESTER',tingkat],
+      ['MATA UJIAN',         selectedExam.course_name || selectedExam.title || ''],
+      ['KELAS',              selectedExam.kelas?.join(', ') || ''],
+      ['JURUSAN',            jurusan],
+      ['DISELENGGARAKAN  DI', 'Kampus Fakultas Ekonomi Dan Bisnis Unsap'],
+      ['PADA HARI',          formatHariTanggal(date)],
+      ['RUANG',              selectedExam.room || ''],
+      ['WAKTU',              formatWaktu(date, selectedExam.duration_minutes)],
+      ['TAHUN AKADEMIK',     tahunAkademik || ''],
+      ['TINGKAT/SEMESTER',   tingkat],
     ];
-    pdf.setFontSize(9.5);
-    rows.forEach(([label, value]) => {
-      pdf.setFont('helvetica', 'bold');
-      pdf.text(label, cLabel, y);
+
+    pdf.setFontSize(10);
+    rows.forEach(([label, value], idx) => {
       pdf.setFont('helvetica', 'normal');
-      pdf.text(':', cColon, y);
-      pdf.text(value, cVal, y);
+      pdf.text(`${idx + 1}.`, numX, y);
+      pdf.text(label, labelX, y);
+      pdf.text(':', colonX, y);
+      pdf.text(value, valX, y);
       y += 6.5;
     });
 
-    // CATATAN
+    // ── HAL-HAL YANG PERLU DILAPORKAN ────────────────────────────────────────
+    y += 3;
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(10);
+    pdf.text('HAL \u2013 HAL YANG PERLU DILAPORKAN SELAMA UJIAN BERLANGSUNG :', mL, y);
+    y += 6;
+
+    // Baris titik-titik (4 baris) seperti di gambar
+    pdf.setFontSize(10);
+    pdf.setFont('helvetica', 'normal');
+    const dotLine = '.'.repeat(100);
+    const dotLines = catatan
+      ? pdf.splitTextToSize(catatan, cW)
+      : [dotLine, dotLine, dotLine, dotLine];
+    const linesToDraw = catatan ? dotLines : [dotLine, dotLine, dotLine, dotLine];
+    linesToDraw.forEach((line: string) => {
+      pdf.text(line, mL, y, { maxWidth: cW });
+      y += 6;
+    });
+
+    // ── PENUTUP ───────────────────────────────────────────────────────────────
     y += 2;
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(9.5);
-    pdf.text('HAL-HAL YANG PERLU DILAPORKAN SELAMA UJIAN BERLANGSUNG:', mL, y);
-    y += 5;
     pdf.setFont('helvetica', 'normal');
-    pdf.setLineWidth(0.3);
-    pdf.rect(mL, y, cW, 20);
-    if (catatan) pdf.text(pdf.splitTextToSize(catatan, cW-4), mL+2, y+5);
-    y += 24;
-
-    // PENUTUP
-    const penutup = 'DEMIKIAN BERITA ACARA INI KAMI BUAT DENGAN SEBENARNYA UNTUK DIKETAHUI DAN DIPERGUNAKAN SEPERLUNYA.';
+    pdf.setFontSize(10);
+    const penutup =
+      'DEMIKIAN BERITA ACARA INI KAMI BUAT DENGAN SEBENARNYA UNTUK DIKETAHUI DAN DIPERGUNAKAN SEPERLUNYA.';
     const penutupLines = pdf.splitTextToSize(penutup, cW);
-    pdf.setFontSize(9.5);
     pdf.text(penutupLines, mL, y);
-    y += penutupLines.length * 5 + 6;
+    y += penutupLines.length * 5.5 + 6;
 
-    // REKAP & TTD
-    let hadir = 0, tidakHadir = 0;
-    students.forEach(s => { if (attendance[s.uid] === 'hadir') hadir++; else tidakHadir++; });
-    const mid = W/2;
+    // ── REKAP KEHADIRAN & TANDA TANGAN ───────────────────────────────────────
+    let hadirCount = 0;
+    let tidakHadirCount = 0;
+    students.forEach((s) => {
+      if (attendance[s.uid] === 'hadir') hadirCount++;
+      else tidakHadirCount++;
+    });
 
-    pdf.setFont('helvetica', 'bold');
-    pdf.setFontSize(9.5);
-    pdf.text(`JUMLAH MAHASISWA   ( ${students.length} )`, mL, y);
+    // Rekap jumlah — menggunakan koordinat X tetap supaya kolom sejajar
+    const rLabelX = mL;       // kolom label rekap
+    const rParenX = mL + 50;  // kolom kurung buka (sejajar)
+
     pdf.setFont('helvetica', 'normal');
-    pdf.text(`HADIR                           ( ${hadir} )`, mL, y+7);
-    pdf.text(`TIDAK HADIR                  ( ${tidakHadir} )`, mL, y+14);
+    pdf.setFontSize(10);
 
-    pdf.setFont('helvetica', 'bold');
-    pdf.text('NAMA DAN PARAF PENGAWAS :', mid+5, y);
-    pdf.setFont('helvetica', 'normal');
-    const sv = selectedExam.supervisor_name || '.....................';
-    pdf.text(`1.  ${sv}`, mid+5, y+7);
-    pdf.text('    ( .................. )', mid+5, y+13);
-    pdf.text('2.  .....................', mid+5, y+21);
-    pdf.text('    ( .................. )', mid+5, y+27);
+    pdf.text('JUMLAH MAHASISWA', rLabelX, y);
+    pdf.text(`( ${students.length} )`, rParenX, y);
+    y += 6.5;
 
-    // HALAMAN 2: DAFTAR HADIR
+    pdf.text('HADIR', rLabelX, y);
+    pdf.text(`( ${hadirCount} )`, rParenX, y);
+    y += 6.5;
+
+    pdf.text('TIDAK HADIR', rLabelX, y);
+    pdf.text(`( ${tidakHadirCount} )`, rParenX, y);
+    y += 8;
+
+    // Nama dan paraf pengawas — kolom X tetap
+    pdf.text('NAMA DAN PARAF PENGAWAS :', rLabelX, y);
+    y += 7;
+
+    const sv1 = selectedExam.supervisor_name || '';
+    const nameLineX = rLabelX + 8;   // indentasi nama
+    const parafX    = W - mR - 50;   // kolom tanda tangan (kanan)
+    const nameDots  = '.'.repeat(38);
+    const parafDots = '(..........................)';
+
+    // Baris 1 pengawas
+    pdf.text('1.', rLabelX, y);
+    pdf.text(sv1 || nameDots, nameLineX, y);
+    pdf.text(parafDots, parafX, y);
+    y += 7;
+
+    // Baris 2 pengawas
+    pdf.text('2.', rLabelX, y);
+    pdf.text(nameDots, nameLineX, y);
+    pdf.text(parafDots, parafX, y);
+
+    // ── HALAMAN 2: DAFTAR HADIR ───────────────────────────────────────────────
     pdf.addPage();
+
+    // Logo halaman 2
+    if (logoBase64) {
+      pdf.addImage(logoBase64, 'PNG', mL, 6, 22, 22);
+    }
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(16);
+    pdf.setTextColor(0, 51, 153);
+    pdf.text('UNIVERSITAS  SEBELAS  APRIL', textX + textW / 2, 12, { align: 'center' });
+    pdf.setFontSize(13);
+    pdf.text('FAKULTAS EKONOMI DAN BISNIS', textX + textW / 2, 19, { align: 'center' });
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(7.5);
+    pdf.setTextColor(0, 0, 0);
+    pdf.text('Alamat: Jalan Angkrek Situ No. 19 Sumedang  Telp. (0261) 202911  Fax. (0261) 210223', textX + textW / 2, 24.5, { align: 'center' });
+    pdf.text('Website: www.feb.unsap.ac.id    Email: info@feb.unsap.ac.id', textX + textW / 2, 28.5, { align: 'center' });
+    pdf.setDrawColor(0, 51, 153);
+    pdf.setLineWidth(1.0);
+    pdf.line(mL, 32, W - mR, 32);
+    pdf.setLineWidth(0.3);
+    pdf.line(mL, 33.5, W - mR, 33.5);
+    pdf.setDrawColor(0, 0, 0);
+    pdf.setTextColor(0, 0, 0);
+
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(12);
-    pdf.text('DAFTAR HADIR UJIAN AKHIR SEMESTER', W/2, 15, { align: 'center' });
+    pdf.text('DAFTAR HADIR UJIAN AKHIR SEMESTER (UAS)', W / 2, 42, { align: 'center' });
     pdf.setFont('helvetica', 'normal');
     pdf.setFontSize(9);
     pdf.text(
       `Mata Ujian: ${selectedExam.course_name}  |  Kelas: ${selectedExam.kelas?.join(', ')}  |  Tanggal: ${formatHariTanggal(date)}`,
-      W/2, 21, { align: 'center' }
+      W / 2, 48, { align: 'center' }
     );
+
     autoTable(pdf, {
-      startY: 26,
-      head: [['No','NIM','Nama Mahasiswa','Kelas','Keterangan','Tanda Tangan']],
+      startY: 53,
+      head: [['No', 'NIM', 'Nama Mahasiswa', 'Kelas', 'Keterangan', 'Tanda Tangan']],
       body: students.map((s, i) => [
-        i+1, s.nim_nip||'-', s.full_name||'-', s.class_name||'-',
-        (attendance[s.uid]||'alpa').toUpperCase(), ''
+        i + 1,
+        s.nim_nip || '-',
+        s.full_name || '-',
+        s.class_name || '-',
+        (attendance[s.uid] || 'alpa').toUpperCase(),
+        '',
       ]),
       theme: 'grid',
       styles: { font: 'helvetica', fontSize: 9, cellPadding: 2.5 },
-      headStyles: { fillColor: [26,35,126], textColor: 255, fontStyle: 'bold' },
+      headStyles: { fillColor: [0, 51, 153], textColor: 255, fontStyle: 'bold' },
       columnStyles: {
         0: { cellWidth: 10, halign: 'center' },
         4: { halign: 'center', cellWidth: 22 },
         5: { cellWidth: 32 },
       },
-      alternateRowStyles: { fillColor: [245,247,255] },
+      alternateRowStyles: { fillColor: [245, 247, 255] },
       margin: { left: mL, right: mR },
     });
 
-    pdf.save(`BeritaAcara_${(selectedExam.course_name||'Ujian').replace(/\s+/g,'_')}_${date.getFullYear()}.pdf`);
+    const fileName = `BeritaAcara_${(selectedExam.course_name || 'Ujian').replace(/\s+/g, '_')}_${date.getFullYear()}.pdf`;
+    pdf.save(fileName);
   };
 
   // Hitung rekap untuk UI

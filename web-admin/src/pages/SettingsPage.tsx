@@ -25,6 +25,8 @@ interface GlobalSettings {
   allow_late_submission: boolean;
   institution_name: string;
   exam_footer_text: string;
+  exam_location_lat?: string;
+  exam_location_lng?: string;
 }
 
 interface Room {
@@ -106,7 +108,7 @@ export const SettingsPage = () => {
     try {
       const q = query(
         collection(db, 'users'),
-        where('role', 'in', ['admin', 'admin_fakultas', 'staff_pelayanan', 'super_admin', 'dosen', 'pengawas'])
+        where('role', 'in', ['admin', 'admin_fakultas', 'staff_pelayanan', 'super_admin', 'dosen'])
       );
       const snap = await getDocs(q);
       setAdmins(snap.docs.map(d => ({ id: d.id, ...d.data() } as AdminUser)));
@@ -326,6 +328,16 @@ export const SettingsPage = () => {
                   onChange={e => setSettings({ ...settings, default_geofence_radius: +e.target.value })} />
               </SField>
 
+              <SField label="Latitude Pusat Kampus" hint="Garis lintang (contoh: -6.8378). Kosongkan jika tidak ada.">
+                <input type="text" className="input-field" value={settings.exam_location_lat || ''} placeholder="-6.8378"
+                  onChange={e => setSettings({ ...settings, exam_location_lat: e.target.value })} />
+              </SField>
+
+              <SField label="Longitude Pusat Kampus" hint="Garis bujur (contoh: 107.9255). Kosongkan jika tidak ada.">
+                <input type="text" className="input-field" value={settings.exam_location_lng || ''} placeholder="107.9255"
+                  onChange={e => setSettings({ ...settings, exam_location_lng: e.target.value })} />
+              </SField>
+
               <SField label="Ambang Batas Pelanggaran (Auto-Kick)" hint="Jumlah peringatan sebelum mahasiswa di-kick otomatis.">
                 <input type="number" min={1} max={10} className="input-field" value={settings.auto_kick_threshold}
                   onChange={e => setSettings({ ...settings, auto_kick_threshold: +e.target.value })} />
@@ -386,7 +398,7 @@ export const SettingsPage = () => {
                 <thead className="bg-slate-50 border-b border-slate-200 text-xs uppercase tracking-wide text-slate-500">
                   <tr>
                     <th className="p-4 font-semibold">Nama</th>
-                    <th className="p-4 font-semibold">Email / NIP</th>
+                    <th className="p-4 font-semibold">Email / NUPTK / NIP</th>
                     <th className="p-4 font-semibold">Role</th>
                     <th className="p-4 font-semibold text-center">Status</th>
                     <th className="p-4 font-semibold text-center">Aksi</th>
@@ -406,7 +418,7 @@ export const SettingsPage = () => {
                       </td>
                       <td className="p-4 text-sm text-slate-600">
                         <div>{u.email || '—'}</div>
-                        {u.nim_nip && <div className="text-xs text-slate-400">NIP: {u.nim_nip}</div>}
+                        {u.nim_nip && <div className="text-xs text-slate-400">{u.role === 'dosen' ? 'NUPTK' : 'NIP'}: {u.nim_nip}</div>}
                       </td>
                       <td className="p-4">
                         <RoleBadge role={u.role} />
@@ -521,8 +533,11 @@ export const SettingsPage = () => {
                   onChange={e => setAdminForm({ ...adminForm, email: e.target.value })} />
               </SField>
 
-              <SField label="NIP / Nomor Pegawai" hint="Opsional — untuk identifikasi dosen.">
-                <input className="input-field" placeholder="contoh: 198501012010011001"
+              <SField 
+                label={adminForm.role === 'dosen' ? "NUPTK" : "NIP / Nomor Pegawai"} 
+                hint={adminForm.role === 'dosen' ? "Opsional — untuk identifikasi dosen." : "Opsional — untuk identifikasi."}
+              >
+                <input className="input-field" placeholder={adminForm.role === 'dosen' ? "contoh: 9876543210123" : "contoh: 198501012010011001"}
                   value={adminForm.nim_nip}
                   onChange={e => setAdminForm({ ...adminForm, nim_nip: e.target.value })} />
               </SField>
@@ -531,7 +546,6 @@ export const SettingsPage = () => {
                 <select className="input-field"
                   value={adminForm.role}
                   onChange={e => setAdminForm({ ...adminForm, role: e.target.value })}>
-                  <option value="pengawas">Pengawas (Read-only Monitor)</option>
                   <option value="dosen">Dosen (Kelola MK & Soal)</option>
                   <option value="admin">Admin Prodi (Kelola Mahasiswa)</option>
                   <option value="super_admin">Super Admin (Akses Penuh)</option>

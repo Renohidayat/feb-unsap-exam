@@ -245,36 +245,56 @@ export async function render(params) {
     const container = document.createElement('div');
     container.className = 'screen';
     container.style.padding = '0';
+    container.style.backgroundColor = '#f8fafc';
 
     // Watermark
     const watermark = document.createElement('div');
     watermark.className = 'watermark-overlay';
     for (let i = 0; i < 6; i++) {
-        watermark.innerHTML += `<div class="watermark-text">${nim} - ${new Date().toLocaleDateString('id-ID')}</div>`;
+        watermark.innerHTML += `<div class="watermark-text">${profile?.displayName || 'Mahasiswa'} - ${nim}</div>`;
     }
     container.appendChild(watermark);
 
-    const layout = document.createElement('div');
-    layout.style.cssText = 'display:flex; flex-direction:column; height:100vh; position:relative; z-index:1;';
-    layout.innerHTML = `
-        <header style="background:#1A237E; color:white; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 2px 4px rgba(0,0,0,0.15); flex-shrink:0;">
-            <div>
-                <h3 style="margin:0; font-size:15px;">${courseName}</h3>
-                <span id="q-counter" style="font-size:12px; opacity:0.85;">Soal 1 dari ${questions.length}</span>
+    // Generate badge HTML dynamically
+    let badgeHtml = '';
+    if (examCode) {
+        badgeHtml = `
+            <div style="padding:4px 8px; background:rgba(238, 145, 8, 0.12); border:1px solid rgba(238, 145, 8, 0.25); border-radius:8px; color:#EE9108; font-size:11px; font-weight:bold; text-transform:uppercase; flex-shrink:0;">
+                ${examCode}
             </div>
-            <div style="text-align:right;">
-                <div id="timer" style="font-size:22px; font-weight:bold; font-family:monospace;">--:--</div>
-                <span style="font-size:11px; opacity:0.8;">Sisa Waktu</span>
+        `;
+    }
+
+    const layout = document.createElement('div');
+    layout.style.cssText = 'display:flex; flex-direction:column; height:100vh; position:relative; z-index:1; background:#f8fafc;';
+    layout.innerHTML = `
+        <header style="background:#090722; color:white; padding:16px; display:flex; justify-content:space-between; align-items:center; box-shadow:0 2px 8px rgba(0,0,0,0.15); flex-shrink:0; position:relative; z-index:10;">
+            <div style="display:flex; align-items:center; gap:8px; flex:1; min-width:0; margin-right:12px;">
+                <div id="course-badge-container">${badgeHtml}</div>
+                <h3 style="margin:0; font-size:14px; color:white; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:1;">${examTitle}</h3>
+            </div>
+            <div style="display:flex; align-items:center; gap:14px; flex-shrink:0;">
+                <!-- Calculator Button -->
+                <button id="calc-toggle-btn" style="background:none; border:none; color:white; font-size:22px; cursor:pointer; display:flex; align-items:center; padding:4px; -webkit-tap-highlight-color:transparent;" title="Buka Kalkulator">🎛️</button>
+                
+                <!-- Timer -->
+                <div style="display:flex; align-items:center; gap:4px;">
+                    <span style="color:#ee9108; font-size:16px; display:flex; align-items:center;">⏱️</span>
+                    <span id="timer" style="font-size:18px; font-weight:bold; color:#ee9108; font-family:monospace; line-height:1;">--:--:--</span>
+                </div>
             </div>
         </header>
 
         <!-- Navigator soal -->
-        <div id="q-nav" style="background:#E8EAF6; padding:8px 12px; display:flex; gap:6px; flex-wrap:wrap; flex-shrink:0; overflow-x:auto;"></div>
+        <div id="q-nav" style="background:#E8EAF6; padding:8px 12px; display:flex; gap:6px; flex-shrink:0; overflow-x:auto; border-bottom:1px solid #d2d4e4;"></div>
 
-        <main style="flex:1; overflow-y:auto; padding:16px;">
+        <main style="flex:1; overflow-y:auto; padding:16px; background:#f8fafc;">
             <!-- Nomor soal -->
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;">
-                <span id="q-nomor" style="font-size:13px; font-weight:bold; color:#1A237E;">Soal 1</span>
+                <div style="display:flex; align-items:center; gap:8px;">
+                    <span id="q-nomor" style="font-size:13px; font-weight:bold; color:#090722;">Soal 1</span>
+                    <span id="q-counter" style="font-size:12px; color:#64748b; font-weight:500;">(Soal 1 dari ${questions.length})</span>
+                </div>
                 <span id="q-bobot" style="font-size:12px; color:#888;"></span>
             </div>
 
@@ -296,10 +316,50 @@ export async function render(params) {
         </main>
 
         <footer style="background:white; border-top:1px solid #e0e0e0; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
-            <button id="prev-btn" class="btn btn-secondary" style="width:auto; padding:10px 20px;" disabled>&#8592; Sebelumnya</button>
-            <button id="submit-btn" class="btn" style="width:auto; padding:10px 20px; background:#e53935; color:white; border:none; display:none;">Kumpulkan</button>
-            <button id="next-btn" class="btn btn-primary" style="width:auto; padding:10px 20px;">Selanjutnya &#8594;</button>
+            <button id="prev-btn" class="btn btn-secondary" style="width:auto; padding:10px 20px; text-transform:none; border-color:#090722; color:#090722;" disabled>← Sebelumnya</button>
+            <button id="submit-btn" class="btn" style="width:auto; padding:10px 20px; background:#e53935; color:white; border:none; display:none; text-transform:none;">Kumpulkan</button>
+            <button id="next-btn" class="btn btn-primary" style="width:auto; padding:10px 20px; text-transform:none; background:linear-gradient(135deg, #090722, #ee9108);">Selanjutnya →</button>
         </footer>
+
+        <!-- Floating Calculator Overlay -->
+        <div id="calculator-overlay" style="display:none; position:absolute; left:20px; top:80px; width:260px; background:#1e1e2f; border:1.5px solid #3a3a4f; border-radius:14px; box-shadow:0 8px 32px rgba(0,0,0,0.5); z-index:9999; font-family:sans-serif; user-select:none; -webkit-user-select:none;">
+            <!-- Header/Draggable Bar -->
+            <div id="calc-header" style="background:#2d2d3f; padding:10px 14px; border-top-left-radius:12px; border-top-right-radius:12px; display:flex; justify-content:space-between; align-items:center; cursor:move; color:white; font-size:13px; font-weight:bold;">
+                <span style="display:flex; align-items:center; gap:6px;">🎛️ Kalkulator</span>
+                <button id="calc-close-btn" style="background:none; border:none; color:#ff5252; font-size:18px; cursor:pointer; font-weight:bold; padding:0 4px; display:flex; align-items:center; -webkit-tap-highlight-color:transparent;">✕</button>
+            </div>
+            <!-- Screen Display -->
+            <div style="padding:14px;">
+                <div id="calc-display" style="background:#0f0f15; color:#00ff66; padding:12px; text-align:right; font-size:24px; font-weight:bold; border-radius:8px; overflow-x:auto; font-family:monospace; min-height:48px; border:1px solid #2d2d3f; direction:ltr; white-space:nowrap;">0</div>
+            </div>
+            <!-- Keypad Buttons -->
+            <div style="padding:8px 12px 14px; display:grid; grid-template-columns: repeat(4, 1fr); gap:8px;">
+                <button class="calc-btn fn" data-val="sin">sin</button>
+                <button class="calc-btn fn" data-val="cos">cos</button>
+                <button class="calc-btn fn" data-val="tan">tan</button>
+                <button class="calc-btn" data-val="C" style="background:#d32f2f; color:white;">C</button>
+                
+                <button class="calc-btn" data-val="7">7</button>
+                <button class="calc-btn" data-val="8">8</button>
+                <button class="calc-btn" data-val="9">9</button>
+                <button class="calc-btn" data-val="÷" style="background:#ee9108; color:white;">÷</button>
+                
+                <button class="calc-btn" data-val="4">4</button>
+                <button class="calc-btn" data-val="5">5</button>
+                <button class="calc-btn" data-val="6">6</button>
+                <button class="calc-btn" data-val="×" style="background:#ee9108; color:white;">×</button>
+                
+                <button class="calc-btn" data-val="1">1</button>
+                <button class="calc-btn" data-val="2">2</button>
+                <button class="calc-btn" data-val="3">3</button>
+                <button class="calc-btn" data-val="-" style="background:#ee9108; color:white;">-</button>
+                
+                <button class="calc-btn" data-val="0">0</button>
+                <button class="calc-btn" data-val=".">.</button>
+                <button class="calc-btn" data-val="=" style="background:#4caf50; color:white;">=</button>
+                <button class="calc-btn" data-val="+" style="background:#ee9108; color:white;">+</button>
+            </div>
+        </div>
     `;
     container.appendChild(layout);
 
@@ -316,6 +376,178 @@ export async function render(params) {
     const submitBtn = layout.querySelector('#submit-btn');
     const qNav = layout.querySelector('#q-nav');
     const timerEl = layout.querySelector('#timer');
+    const calcToggleBtn = layout.querySelector('#calc-toggle-btn');
+    const calcCloseBtn = layout.querySelector('#calc-close-btn');
+    const calcOverlay = layout.querySelector('#calculator-overlay');
+
+    // ── Toggle calculator visibility ──
+    calcToggleBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (calcOverlay.style.display === 'none') {
+            calcOverlay.style.display = 'block';
+            if (!calcOverlay.style.left) {
+                calcOverlay.style.left = '20px';
+                calcOverlay.style.top = '80px';
+            }
+        } else {
+            calcOverlay.style.display = 'none';
+        }
+    });
+
+    calcCloseBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        calcOverlay.style.display = 'none';
+    });
+
+    // ── Dragging logic for calculator ──
+    const calcHeader = layout.querySelector('#calc-header');
+    let isDragging = false;
+    let startX = 0, startY = 0;
+    let initialX = 0, initialY = 0;
+
+    const dragStart = (e) => {
+        isDragging = true;
+        const clientX = e.type === 'touchstart' ? e.touches[0].clientX : e.clientX;
+        const clientY = e.type === 'touchstart' ? e.touches[0].clientY : e.clientY;
+        startX = clientX;
+        startY = clientY;
+        initialX = calcOverlay.offsetLeft;
+        initialY = calcOverlay.offsetTop;
+    };
+
+    const dragMove = (e) => {
+        if (!isDragging) return;
+        if (e.cancelable) e.preventDefault();
+        const clientX = e.type === 'touchmove' ? e.touches[0].clientX : e.clientX;
+        const clientY = e.type === 'touchmove' ? e.touches[0].clientY : e.clientY;
+        const dx = clientX - startX;
+        const dy = clientY - startY;
+        calcOverlay.style.left = `${initialX + dx}px`;
+        calcOverlay.style.top = `${initialY + dy}px`;
+    };
+
+    const dragEnd = () => {
+        isDragging = false;
+    };
+
+    calcHeader.addEventListener('mousedown', dragStart);
+    document.addEventListener('mousemove', dragMove);
+    document.addEventListener('mouseup', dragEnd);
+
+    calcHeader.addEventListener('touchstart', dragStart, { passive: true });
+    document.addEventListener('touchmove', dragMove, { passive: false });
+    document.addEventListener('touchend', dragEnd);
+
+    // ── Calculator Arithmetic/Evaluation Logic ──
+    let calcDisplayVal = '0';
+    const calcDisplay = layout.querySelector('#calc-display');
+
+    const updateCalcDisplay = () => {
+        calcDisplay.textContent = calcDisplayVal;
+    };
+
+    const evaluateExpression = (expr) => {
+        let s = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/\s+/g, '');
+        
+        // Auto-close unclosed parentheses
+        let openBrackets = 0;
+        let closeBrackets = 0;
+        for (let i = 0; i < s.length; i++) {
+            if (s[i] === '(') openBrackets++;
+            if (s[i] === ')') closeBrackets++;
+        }
+        if (openBrackets > closeBrackets) {
+            s += ')'.repeat(openBrackets - closeBrackets);
+        }
+
+        try {
+            const parseMath = (str) => {
+                let temp = str;
+                let pattern = /(sin|cos|tan)\(([^()]+)\)/g;
+                let matches = true;
+                let limit = 0;
+                while (matches && limit < 10) {
+                    matches = false;
+                    temp = temp.replace(pattern, (match, func, valExpr) => {
+                        matches = true;
+                        const val = evalSafe(valExpr);
+                        if (val === null) return 'NaN';
+                        const rad = val * Math.PI / 180;
+                        if (func === 'sin') return Math.sin(rad);
+                        if (func === 'cos') return Math.cos(rad);
+                        if (func === 'tan') {
+                            if (Math.abs((val - 90) % 180) < 0.0001) return 'Infinity';
+                            return Math.tan(rad);
+                        }
+                        return '0';
+                    });
+                    limit++;
+                }
+                return evalSafe(temp);
+            };
+
+            const evalSafe = (mathStr) => {
+                const clean = mathStr.replace(/[^0-9+\-*/.()]/g, '');
+                if (clean !== mathStr) return null;
+                try {
+                    const fn = new Function(`return (${clean})`);
+                    return fn();
+                } catch {
+                    return null;
+                }
+            };
+
+            const res = parseMath(s);
+            if (res === null || isNaN(res) || !isFinite(res)) {
+                return 'Error';
+            }
+            if (Number.isInteger(res)) {
+                return res.toString();
+            } else {
+                return parseFloat(res.toFixed(4)).toString();
+            }
+        } catch {
+            return 'Error';
+        }
+    };
+
+    layout.querySelectorAll('.calc-btn').forEach(btn => {
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const val = btn.getAttribute('data-val');
+            if (val === 'C') {
+                calcDisplayVal = '0';
+            } else if (val === '=') {
+                calcDisplayVal = evaluateExpression(calcDisplayVal);
+            } else if (val === 'sin' || val === 'cos' || val === 'tan') {
+                if (calcDisplayVal === '0' || calcDisplayVal === 'Error') {
+                    calcDisplayVal = val + '(';
+                } else {
+                    calcDisplayVal += val + '(';
+                }
+            } else {
+                if (calcDisplayVal === '0' || calcDisplayVal === 'Error') {
+                    if (val === '+' || val === '-' || val === '×' || val === '÷') {
+                        calcDisplayVal = '0' + val;
+                    } else {
+                        calcDisplayVal = val;
+                    }
+                } else {
+                    calcDisplayVal += val;
+                }
+            }
+            updateCalcDisplay();
+        });
+    });
+
+    // ── Dismiss keyboard when tapping outside input fields ──
+    layout.addEventListener('click', (e) => {
+        if (e.target.tagName !== 'TEXTAREA' && e.target.tagName !== 'INPUT' && !e.target.closest('#calculator-overlay') && !e.target.closest('.dismiss-kbd-btn')) {
+            if (document.activeElement && (document.activeElement.tagName === 'TEXTAREA' || document.activeElement.tagName === 'INPUT')) {
+                document.activeElement.blur();
+            }
+        }
+    });
 
     // ── Navigator tombol soal ──
     const renderNav = () => {
@@ -325,9 +557,9 @@ export async function render(params) {
             btn.textContent = i + 1;
             const answered = answers[i] !== undefined && answers[i] !== '' &&
                 (typeof answers[i] !== 'object' || answers[i] !== null);
-            btn.style.cssText = `width:32px; height:32px; border-radius:6px; border:1.5px solid #1A237E;
-                background:${i === currentQIndex ? '#1A237E' : answered ? '#C5CAE9' : 'white'};
-                color:${i === currentQIndex ? 'white' : '#1A237E'}; font-size:13px; font-weight:bold;
+            btn.style.cssText = `width:32px; height:32px; border-radius:6px; border:1.5px solid #090722;
+                background:${i === currentQIndex ? '#090722' : answered ? '#C5CAE9' : 'white'};
+                color:${i === currentQIndex ? 'white' : '#090722'}; font-size:13px; font-weight:bold;
                 cursor:pointer; flex-shrink:0;`;
             btn.addEventListener('click', () => loadQuestion(i));
             qNav.appendChild(btn);
@@ -347,14 +579,14 @@ export async function render(params) {
                 if (!pilihan[opt]) return;
                 const label = document.createElement('label');
                 label.style.cssText = `display:flex; align-items:flex-start; gap:12px; padding:12px 16px;
-                    border:2px solid ${savedAnswer === opt ? '#1A237E' : '#e0e0e0'};
+                    border:2px solid ${savedAnswer === opt ? '#ee9108' : '#e0e0e0'};
                     border-radius:10px; margin-bottom:8px; cursor:pointer;
-                    background:${savedAnswer === opt ? '#E8EAF6' : 'white'}; transition:all 0.15s;`;
+                    background:${savedAnswer === opt ? '#fffdf5' : 'white'}; transition:all 0.15s;`;
                 label.innerHTML = `
                     <input type="radio" name="pilgan_${index}" value="${opt}"
                         ${savedAnswer === opt ? 'checked' : ''}
                         style="margin-top:3px; flex-shrink:0; width:16px; height:16px;">
-                    <span><strong style="color:#1A237E; text-transform:uppercase;">${opt}.</strong>
+                    <span><strong style="color:#ee9108; text-transform:uppercase;">${opt}.</strong>
                     ${pilihan[opt]}</span>`;
                 label.addEventListener('change', () => {
                     answers[index] = opt;
@@ -365,20 +597,38 @@ export async function render(params) {
                 answerContainer.appendChild(label);
             });
         } else {
-            // Essay / perhitungan / uraian — textarea
+            // Essay / perhitungan / uraian — textarea dengan tombol sembunyikan keyboard
+            const textareaWrapper = document.createElement('div');
+            textareaWrapper.style.cssText = 'position:relative; width:100%; display:block;';
+            
             const textarea = document.createElement('textarea');
             textarea.className = 'form-input';
-            textarea.style.cssText = 'height:220px; resize:none; font-family:inherit; font-size:14px; line-height:1.6;';
+            textarea.style.cssText = 'height:220px; resize:none; font-family:inherit; font-size:14px; line-height:1.6; padding-bottom:44px; width:100%; display:block;';
             textarea.placeholder = tipe === 'perhitungan'
                 ? 'Tuliskan langkah-langkah perhitungan di sini...'
                 : 'Ketik jawaban Anda di sini...';
             textarea.value = savedAnswer || '';
+            
+            const dismissKbdBtn = document.createElement('button');
+            dismissKbdBtn.className = 'dismiss-kbd-btn';
+            dismissKbdBtn.style.cssText = 'position:absolute; bottom:10px; right:10px; background:#ee9108; color:white; border:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:bold; cursor:pointer; box-shadow:0 2px 6px rgba(238,145,8,0.3); display:flex; align-items:center; gap:4px; z-index:5; -webkit-tap-highlight-color:transparent;';
+            dismissKbdBtn.innerHTML = '✓ Selesai';
+            
             textarea.addEventListener('input', () => {
                 answers[index] = textarea.value;
                 saveStatus.textContent = 'Mengetik...';
                 renderNav();
             });
-            answerContainer.appendChild(textarea);
+            
+            dismissKbdBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                textarea.blur();
+            });
+            
+            textareaWrapper.appendChild(textarea);
+            textareaWrapper.appendChild(dismissKbdBtn);
+            answerContainer.appendChild(textareaWrapper);
         }
     };
 
@@ -437,11 +687,18 @@ export async function render(params) {
         const h = Math.floor(remaining / 3600000);
         const m = Math.floor((remaining % 3600000) / 60000);
         const s = Math.floor((remaining % 60000) / 1000);
-        timerEl.textContent = `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
-        timerEl.style.color = remaining < 300000 ? '#ffcdd2' : 'white';
+        
+        let displayStr;
+        if (h > 0) {
+            displayStr = `${h.toString().padStart(2,'0')}:${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+        } else {
+            displayStr = `${m.toString().padStart(2,'0')}:${s.toString().padStart(2,'0')}`;
+        }
+        timerEl.textContent = displayStr;
+        timerEl.style.color = remaining < 300000 ? '#f44336' : '#ee9108';
         if (remaining === 0) {
             clearInterval(timerInterval);
-            timerEl.textContent = '00:00:00';
+            timerEl.textContent = '00:00';
             // Auto-submit
             submitExam();
         }

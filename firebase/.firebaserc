@@ -6,10 +6,10 @@
     "feb-unsap-exam": {
       "hosting": {
         "pwa": [
-          "feb-unsap-exam-pwa"
+          "feb-unsap-exam"
         ],
         "admin": [
-          "feb-unsap-exam-admin"
+          "sipena-unsap-admin"
         ]
       }
     }

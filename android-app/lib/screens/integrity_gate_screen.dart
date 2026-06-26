@@ -1,6 +1,7 @@
 // ============================================================
 // integrity_gate_screen.dart — SCR-M02: OS Integrity Gate
 // Pemeriksaan keamanan perangkat berurutan dengan animasi shield
+// Styled to match reference security_screen design
 // ============================================================
 
 import 'package:flutter/material.dart';
@@ -8,10 +9,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../providers/device_security_provider.dart';
 import '../providers/auth_provider.dart';
-import '../services/device_check_service.dart';
 import '../router/app_router.dart';
 
-/// SCR-M02: Layar pemeriksaan integritas OS secara real-time
+enum CheckStatus { waiting, checking, pass, fail }
+
 class IntegrityGateScreen extends ConsumerStatefulWidget {
   const IntegrityGateScreen({super.key});
 
@@ -22,30 +23,16 @@ class IntegrityGateScreen extends ConsumerStatefulWidget {
 
 class _IntegrityGateScreenState extends ConsumerState<IntegrityGateScreen>
     with SingleTickerProviderStateMixin {
-  // Controller untuk animasi shield (pulsa)
-  late final AnimationController _shieldController;
-  late final Animation<double> _shieldScale;
-  late final Animation<double> _shieldOpacity;
-
-  bool _hasNavigated = false; // Cegah navigasi ganda
+  late final AnimationController _pulseController;
+  bool _hasNavigated = false;
 
   @override
   void initState() {
     super.initState();
-
-    // Animasi shield bergerak naik-turun (pulse)
-    _shieldController = AnimationController(
+    _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1500),
-    )..repeat(reverse: true);
-
-    _shieldScale = Tween<double>(begin: 0.95, end: 1.05).animate(
-      CurvedAnimation(parent: _shieldController, curve: Curves.easeInOut),
-    );
-
-    _shieldOpacity = Tween<double>(begin: 0.6, end: 1.0).animate(
-      CurvedAnimation(parent: _shieldController, curve: Curves.easeInOut),
-    );
+      duration: const Duration(seconds: 2),
+    )..repeat();
 
     // Mulai pemeriksaan keamanan setelah widget mount
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -55,7 +42,7 @@ class _IntegrityGateScreenState extends ConsumerState<IntegrityGateScreen>
 
   @override
   void dispose() {
-    _shieldController.dispose();
+    _pulseController.dispose();
     super.dispose();
   }
 
@@ -92,169 +79,332 @@ class _IntegrityGateScreenState extends ConsumerState<IntegrityGateScreen>
       });
     }
 
+    final progressPercent = (securityState.progress * 100).toInt();
+
+    // Map existing checks to reference UI indices
+    final List<Map<String, dynamic>> checkItemsMeta = [
+      {
+        'label': 'Root / Jailbreak',
+        'subtitle': 'Periksa status root perangkat',
+      },
+      {
+        'label': 'Custom ROM',
+        'subtitle': 'Verifikasi keaslian sistem operasi',
+      },
+      {
+        'label': 'Developer Options',
+        'subtitle': 'Periksa opsi developer',
+      },
+      {
+        'label': 'USB Debugging',
+        'subtitle': 'Periksa status USB debug',
+      },
+      {
+        'label': 'Aplikasi Kloningan',
+        'subtitle': 'Deteksi aplikasi kloning',
+      },
+    ];
+
     return Scaffold(
-      backgroundColor: const Color(0xFF0D1B2A),
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
-          child: Column(
-            children: [
-              const SizedBox(height: 48),
-
-              // === Header ===
-              const Text(
-                'Memeriksa Keamanan',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                'Perangkat Anda sedang diverifikasi',
-                style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
-                  fontSize: 14,
-                ),
-              ),
-
-              const SizedBox(height: 40),
-
-              // === Animasi Shield ===
-              AnimatedBuilder(
-                animation: _shieldController,
-                builder: (context, child) {
-                  return Transform.scale(
-                    scale: _shieldScale.value,
-                    child: Opacity(
-                      opacity: _shieldOpacity.value,
-                      child: _buildShieldIcon(securityState),
-                    ),
-                  );
-                },
-              ),
-
-              const SizedBox(height: 40),
-
-              // === Progress Bar Keseluruhan ===
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Progress Verifikasi',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 13,
-                        ),
-                      ),
-                      Text(
-                        '${(securityState.progress * 100).toInt()}%',
-                        style: const TextStyle(
-                          color: Color(0xFF4FC3F7),
-                          fontSize: 13,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 300),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: securityState.progress,
-                        minHeight: 8,
-                        backgroundColor: Colors.white.withValues(alpha: 0.1),
-                        valueColor: AlwaysStoppedAnimation<Color>(
-                          securityState.isComplete && !securityState.allPassed
-                              ? Colors.red
-                              : const Color(0xFF4FC3F7),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-
-              const SizedBox(height: 32),
-
-              // === Daftar 5 Cek Keamanan ===
-              Expanded(
-                child: ListView(
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFF090722), Color(0xFFEE9108), Color(0xFFEE9108)],
+          ),
+        ),
+        child: SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 20.0,
+              vertical: 40.0,
+            ),
+            child: Column(
+              children: [
+                // Header
+                Column(
                   children: [
-                    _buildCheckRow(
-                      index: 0,
-                      label: 'Root Detection',
-                      subtitle: 'Periksa status root perangkat',
-                      icon: Icons.security,
-                      completedChecks: securityState.completedChecks,
-                      totalChecks: 5,
+                    const Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Text('', style: TextStyle(fontSize: 20)),
+                        SizedBox(width: 8),
+                        Text(
+                          'PEMERIKSAAN KEAMANAN',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 1,
+                          ),
+                        ),
+                      ],
                     ),
-                    _buildCheckRow(
-                      index: 1,
-                      label: 'Custom ROM Detection',
-                      subtitle: 'Verifikasi keaslian sistem operasi',
-                      icon: Icons.memory,
-                      completedChecks: securityState.completedChecks,
-                      totalChecks: 5,
+                    const SizedBox(height: 8),
+                    Container(
+                      height: 1,
+                      width: double.infinity,
+                      color: Colors.white.withOpacity(0.1),
                     ),
-                    _buildCheckRow(
-                      index: 2,
-                      label: 'Developer Options',
-                      subtitle: 'Periksa opsi developer',
-                      icon: Icons.developer_mode,
-                      completedChecks: securityState.completedChecks,
-                      totalChecks: 5,
-                    ),
-                    _buildCheckRow(
-                      index: 3,
-                      label: 'USB Debugging',
-                      subtitle: 'Periksa status USB debug',
-                      icon: Icons.usb,
-                      completedChecks: securityState.completedChecks,
-                      totalChecks: 5,
-                    ),
-                    _buildCheckRow(
-                      index: 4,
-                      label: 'Dual Apps / Cloned Apps',
-                      subtitle: 'Deteksi aplikasi kloning',
-                      icon: Icons.content_copy,
-                      completedChecks: securityState.completedChecks,
-                      totalChecks: 5,
+                    const SizedBox(height: 8),
+                    Text(
+                      'Sistem sedang memverifikasi integritas perangkat Anda...',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.5),
+                        fontSize: 12,
+                      ),
                     ),
                   ],
                 ),
-              ),
 
-              const SizedBox(height: 24),
+                const Spacer(),
 
-              // === Status Footer ===
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: Text(
-                  securityState.isRunning
-                      ? 'Harap tunggu, jangan tutup aplikasi...'
-                      : securityState.isComplete
-                          ? securityState.allPassed
-                              ? 'Semua pemeriksaan berhasil! Melanjutkan...'
-                              : 'Ditemukan masalah keamanan!'
-                          : '',
-                  key: ValueKey(securityState.isComplete),
-                  style: TextStyle(
-                    color: securityState.isComplete && !securityState.allPassed
-                        ? Colors.red[300]
-                        : Colors.white.withValues(alpha: 0.5),
-                    fontSize: 13,
-                    fontStyle: FontStyle.italic,
+                // Shield Animation
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  width: double.infinity,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withOpacity(0.04),
+                    border: Border.all(color: Colors.white.withOpacity(0.08)),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: _buildShieldAnimation(securityState),
+                ),
+
+                const Spacer(),
+
+                // Checklist
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Checklist Keamanan:',
+                      style: TextStyle(
+                        color: Colors.white.withOpacity(0.5),
+                        fontSize: 12,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.05),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.08),
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: Column(
+                        children: List.generate(checkItemsMeta.length, (idx) {
+                          final meta = checkItemsMeta[idx];
+                          return Column(
+                            children: [
+                              Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
+                                ),
+                                child: Row(
+                                  children: [
+                                    _buildStatusIcon(idx, securityState),
+                                    const SizedBox(width: 12),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            meta['label'],
+                                            style: TextStyle(
+                                              color: Colors.white.withOpacity(0.85),
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                          _buildStatusText(idx, securityState, meta['subtitle']),
+                                        ],
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              if (idx < checkItemsMeta.length - 1)
+                                Padding(
+                                  padding: const EdgeInsets.only(left: 16),
+                                  child: Container(
+                                    height: 1,
+                                    color: Colors.white.withOpacity(0.06),
+                                  ),
+                                ),
+                            ],
+                          );
+                        }),
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 16),
+
+                // Progress bar
+                Column(
+                  children: [
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          securityState.isRunning
+                              ? 'Pemeriksaan keamanan...'
+                              : 'Pemeriksaan selesai.',
+                          style: TextStyle(
+                            color: Colors.white.withOpacity(0.4),
+                            fontSize: 11,
+                          ),
+                        ),
+                        Text(
+                          '$progressPercent%',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      height: 5,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.08),
+                        borderRadius: BorderRadius.circular(2.5),
+                      ),
+                      child: Stack(
+                        children: [
+                          FractionallySizedBox(
+                            widthFactor: securityState.progress,
+                            child: Container(
+                              height: 5,
+                              decoration: BoxDecoration(
+                                borderRadius: BorderRadius.circular(2.5),
+                                gradient: const LinearGradient(
+                                  colors: [
+                                    Colors.white,
+                                    Colors.white,
+                                    Colors.white,
+                                  ],
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: const Color(0xFFFFFFFF).withOpacity(0.5),
+                                    blurRadius: 8,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildShieldAnimation(DeviceSecurityState state) {
+    final bool isComplete = state.isComplete;
+    return SizedBox(
+      height: 140,
+      child: Center(
+        child: SizedBox(
+          width: 120,
+          height: 120,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              // Outer pulse rings
+              for (int i = 1; i <= 3; i++)
+                AnimatedBuilder(
+                  animation: _pulseController,
+                  builder: (context, child) {
+                    double t = (_pulseController.value + (i * 0.3)) % 1.0;
+                    double easeOut = 1.0 - (1.0 - t) * (1.0 - t);
+                    double size = 60 + (easeOut * 60);
+                    double opacity = 0.8 * (1.0 - easeOut);
+
+                    return Container(
+                      width: size,
+                      height: size,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFFFFFFFF).withOpacity(opacity * 0.3),
+                        ),
+                      ),
+                    );
+                  },
+                ),
+
+              // Shield Body
+              AnimatedScale(
+                scale: isComplete ? 1.08 : 1.0,
+                duration: const Duration(milliseconds: 400),
+                curve: Curves.elasticOut,
+                child: Container(
+                  width: 72,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [Color(0xFF090722), Color(0xFFEE9108)],
+                    ),
+                    border: Border.all(
+                      color: Colors.white,
+                      width: 2,
+                    ),
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(8),
+                      topRight: Radius.circular(8),
+                      bottomLeft: Radius.circular(36),
+                      bottomRight: Radius.circular(36),
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.white.withOpacity(0.2),
+                        blurRadius: 16,
+                      ),
+                    ],
+                  ),
+                  child: Center(
+                    child: AnimatedBuilder(
+                      animation: _pulseController,
+                      builder: (context, child) {
+                        double t = _pulseController.value;
+                        double opacity = 0.7 + (0.3 * (0.5 - (0.5 - t).abs()) * 2);
+                        return Opacity(
+                          opacity: opacity,
+                          child: Icon(
+                            isComplete
+                                ? (state.allPassed ? Icons.verified_user : Icons.gpp_bad)
+                                : Icons.security,
+                            size: 36,
+                            color: Colors.white,
+                          ),
+                        );
+                      },
+                    ),
                   ),
                 ),
               ),
-              const SizedBox(height: 32),
             ],
           ),
         ),
@@ -262,134 +412,87 @@ class _IntegrityGateScreenState extends ConsumerState<IntegrityGateScreen>
     );
   }
 
-  /// Ikon shield dengan warna dinamis berdasarkan status
-  Widget _buildShieldIcon(DeviceSecurityState state) {
-    Color shieldColor;
-    IconData shieldIcon;
+  Widget _buildStatusIcon(int index, DeviceSecurityState state) {
+    final bool isCompleted = index < state.completedChecks.length;
+    final bool isLoading = !isCompleted && index == state.completedChecks.length;
+    final bool isPassed = isCompleted ? state.completedChecks[index].isPassed : false;
 
-    if (!state.isComplete) {
-      shieldColor = const Color(0xFF4FC3F7); // Biru saat scanning
-      shieldIcon = Icons.shield;
-    } else if (state.allPassed) {
-      shieldColor = const Color(0xFF4CAF50); // Hijau jika aman
-      shieldIcon = Icons.verified_user;
-    } else {
-      shieldColor = Colors.red; // Merah jika ada masalah
-      shieldIcon = Icons.gpp_bad;
+    if (isCompleted) {
+      if (isPassed) {
+        return Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            color: const Color(0xFF22C55E).withOpacity(0.15),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFF22C55E), width: 1.5),
+          ),
+          child: const Icon(Icons.check, size: 12, color: Color(0xFF22C55E)),
+        );
+      } else {
+        return Container(
+          width: 22,
+          height: 22,
+          decoration: BoxDecoration(
+            color: const Color(0xFFEF4444).withOpacity(0.15),
+            shape: BoxShape.circle,
+            border: Border.all(color: const Color(0xFFEF4444), width: 1.5),
+          ),
+          child: const Icon(Icons.close, size: 12, color: Color(0xFFEF4444)),
+        );
+      }
+    }
+
+    if (isLoading) {
+      return Container(
+        width: 22,
+        height: 22,
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(
+          shape: BoxShape.circle,
+          border: Border.all(color: Colors.white.withOpacity(0.1), width: 1.5),
+        ),
+        child: const CircularProgressIndicator(
+          strokeWidth: 1.5,
+          valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+        ),
+      );
     }
 
     return Container(
-      width: 120,
-      height: 120,
+      width: 22,
+      height: 22,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: shieldColor.withValues(alpha: 0.1),
-        border: Border.all(color: shieldColor.withValues(alpha: 0.5), width: 2),
+        border: Border.all(color: Colors.white.withOpacity(0.2), width: 1.5),
       ),
-      child: Icon(shieldIcon, size: 64, color: shieldColor),
     );
   }
 
-  /// Widget untuk satu baris pemeriksaan keamanan
-  Widget _buildCheckRow({
-    required int index,
-    required String label,
-    required String subtitle,
-    required IconData icon,
-    required List<SecurityCheckResult> completedChecks,
-    required int totalChecks,
-  }) {
-    // Tentukan status item ini
-    final bool isCompleted = index < completedChecks.length;
-    final bool isLoading =
-        !isCompleted && index == completedChecks.length;
-    final bool isPassed =
-        isCompleted ? completedChecks[index].isPassed : false;
+  Widget _buildStatusText(int index, DeviceSecurityState state, String fallbackSubtitle) {
+    final bool isCompleted = index < state.completedChecks.length;
+    final bool isLoading = !isCompleted && index == state.completedChecks.length;
+    final bool isPassed = isCompleted ? state.completedChecks[index].isPassed : false;
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-      decoration: BoxDecoration(
-        color: isCompleted
-            ? (isPassed
-                ? const Color(0xFF1B4332).withValues(alpha: 0.6) // Hijau gelap
-                : const Color(0xFF7B0000).withValues(alpha: 0.6)) // Merah gelap
-            : Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isCompleted
-              ? (isPassed
-                  ? const Color(0xFF4CAF50).withValues(alpha: 0.4)
-                  : Colors.red.withValues(alpha: 0.4))
-              : Colors.white.withValues(alpha: 0.1),
-        ),
-      ),
-      child: Row(
-        children: [
-          // Ikon kategori pemeriksaan
-          Icon(
-            icon,
-            size: 22,
-            color: isCompleted
-                ? (isPassed ? const Color(0xFF4CAF50) : Colors.red)
-                : Colors.white.withValues(alpha: 0.3),
-          ),
-          const SizedBox(width: 14),
+    String text;
+    Color color;
 
-          // Label & subtitile
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    color: isCompleted ? Colors.white : Colors.white.withValues(alpha: 0.5),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                if (isCompleted && !isPassed && completedChecks[index].failReason != null)
-                  Text(
-                    completedChecks[index].failReason!,
-                    style: const TextStyle(color: Colors.red, fontSize: 11),
-                  )
-                else
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.4),
-                      fontSize: 12,
-                    ),
-                  ),
-              ],
-            ),
-          ),
+    if (isCompleted) {
+      if (isPassed) {
+        text = 'Tidak Terdeteksi';
+        color = const Color(0xFF22C55E);
+      } else {
+        text = state.completedChecks[index].failReason ?? 'Terdeteksi!';
+        color = const Color(0xFFEF4444);
+      }
+    } else if (isLoading) {
+      text = 'Memeriksa...';
+      color = Colors.white;
+    } else {
+      text = fallbackSubtitle;
+      color = Colors.white.withOpacity(0.3);
+    }
 
-          // Ikon status hasil
-          SizedBox(
-            width: 28,
-            height: 28,
-            child: isLoading
-                ? const CircularProgressIndicator(
-                    strokeWidth: 2,
-                    valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF4FC3F7)),
-                  )
-                : isCompleted
-                    ? Icon(
-                        isPassed ? Icons.check_circle : Icons.cancel,
-                        color: isPassed ? const Color(0xFF4CAF50) : Colors.red,
-                        size: 24,
-                      )
-                    : Icon(
-                        Icons.radio_button_unchecked,
-                        color: Colors.white.withValues(alpha: 0.2),
-                        size: 22,
-                      ),
-          ),
-        ],
-      ),
-    );
+    return Text(text, style: TextStyle(color: color, fontSize: 11));
   }
 }

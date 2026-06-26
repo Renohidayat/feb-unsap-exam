@@ -1,12 +1,14 @@
 // ============================================================
 // biometric_screen.dart — SCR-M04: Biometric Verification
 // Verifikasi sidik jari/wajah dengan batas 3 percobaan
+// Styled to match reference biometric_screen design
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:local_auth/local_auth.dart';
+import '../providers/auth_provider.dart';
 import '../router/app_router.dart';
 
 /// Provider untuk LocalAuthentication instance
@@ -133,7 +135,6 @@ class BiometricScreen extends ConsumerStatefulWidget {
 class _BiometricScreenState extends ConsumerState<BiometricScreen>
     with SingleTickerProviderStateMixin {
   late final AnimationController _pulseController;
-  late final Animation<double> _pulseScale;
   bool _hasNavigated = false;
 
   @override
@@ -143,12 +144,8 @@ class _BiometricScreenState extends ConsumerState<BiometricScreen>
     // Animasi pulse untuk ikon fingerprint
     _pulseController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 900),
+      duration: const Duration(seconds: 2),
     )..repeat(reverse: true);
-
-    _pulseScale = Tween<double>(begin: 0.95, end: 1.05).animate(
-      CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
-    );
 
     // Prompt otomatis saat layar pertama muncul
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -186,186 +183,208 @@ class _BiometricScreenState extends ConsumerState<BiometricScreen>
     final biometricState = ref.watch(biometricProvider);
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FA),
+      resizeToAvoidBottomInset: false,
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        backgroundColor: Colors.white,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          icon: const Icon(
+            Icons.arrow_back_ios,
+            color: Color(0xFF090722),
+            size: 20,
+          ),
+          onPressed: () async {
+            await ref.read(authProvider.notifier).logout();
+            if (context.mounted) {
+              context.go(AppRoutes.login);
+            }
+          },
+        ),
+      ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 32),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Spacer(flex: 2),
-
-              // === Header ===
-              const Text(
-                'Verifikasi Identitas',
-                style: TextStyle(
-                  fontSize: 26,
-                  fontWeight: FontWeight.bold,
-                  color: Color(0xFF0D1B2A),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 20.0),
+          child: SizedBox(
+            width: double.infinity,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const Text(
+                  'VERIFIKASI IDENTITAS',
+                  style: TextStyle(
+                    color: Color(0xFF090722),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 1.2,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              const Text(
-                'Gunakan sidik jari atau wajah\nuntuk membuktikan identitas Anda',
-                textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 15, color: Colors.grey),
-              ),
+                const SizedBox(height: 12),
+                Text(
+                  'Gunakan sidik jari atau wajah\nuntuk membuktikan identitas Anda',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: Colors.grey.shade600,
+                    fontSize: 14,
+                    height: 1.5,
+                  ),
+                ),
 
-              const Spacer(flex: 1),
+                const Spacer(),
 
-              // === Ikon Fingerprint Animasi ===
-              AnimatedBuilder(
-                animation: _pulseScale,
-                builder: (context, child) {
-                  return Transform.scale(
-                    scale: biometricState.isAuthenticating
-                        ? _pulseScale.value
-                        : 1.0,
-                    child: child,
-                  );
-                },
-                child: Container(
-                  width: 160,
-                  height: 160,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    gradient: LinearGradient(
-                      colors: biometricState.isAuthenticating
-                          ? [const Color(0xFF1A237E), const Color(0xFF3949AB)]
-                          : biometricState.isSuccess
-                              ? [const Color(0xFF1B5E20), const Color(0xFF388E3C)]
-                              : biometricState.warningMessage != null
-                                  ? [Colors.orange.shade700, Colors.orange.shade400]
-                                  : [Colors.grey.shade400, Colors.grey.shade300],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+                // Fingerprint Animation Area
+                GestureDetector(
+                  onTap: biometricState.isAuthenticating || biometricState.isSuccess
+                      ? null
+                      : _triggerBiometric,
+                  child: SizedBox(
+                    height: 200,
+                    width: 200,
+                    child: Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        // Pulse effect
+                        AnimatedBuilder(
+                          animation: _pulseController,
+                          builder: (context, child) {
+                            return Container(
+                              width: 100 + (_pulseController.value * 80),
+                              height: 100 + (_pulseController.value * 80),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: biometricState.isSuccess
+                                    ? Colors.green.withOpacity(0.2)
+                                    : const Color(0xFF090722).withOpacity(
+                                        0.2 - (_pulseController.value * 0.1),
+                                      ),
+                              ),
+                            );
+                          },
+                        ),
+                        // Inner pulse
+                        AnimatedBuilder(
+                          animation: _pulseController,
+                          builder: (context, child) {
+                            return Container(
+                              width: 100 + (_pulseController.value * 40),
+                              height: 100 + (_pulseController.value * 40),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: biometricState.isSuccess
+                                    ? Colors.green.withOpacity(0.3)
+                                    : const Color(0xFF090722).withOpacity(
+                                        0.4 - (_pulseController.value * 0.2),
+                                      ),
+                              ),
+                            );
+                          },
+                        ),
+                        // Fingerprint icon
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: biometricState.isSuccess
+                                ? Colors.green
+                                : const Color(0xFF090722),
+                            shape: BoxShape.circle,
+                            boxShadow: [
+                              BoxShadow(
+                                color: biometricState.isSuccess
+                                    ? Colors.green.withOpacity(0.4)
+                                    : const Color(0xFF090722).withOpacity(0.3),
+                                blurRadius: 15,
+                                offset: const Offset(0, 5),
+                              ),
+                            ],
+                          ),
+                          child: Icon(
+                            biometricState.isSuccess
+                                ? Icons.check_circle_outline
+                                : Icons.fingerprint,
+                            size: 60,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
                     ),
-                    boxShadow: [
-                      BoxShadow(
-                        color: (biometricState.isAuthenticating
-                                ? const Color(0xFF1A237E)
-                                : Colors.grey)
-                            .withValues(alpha: 0.3),
-                        blurRadius: 24,
-                        offset: const Offset(0, 8),
+                  ),
+                ),
+
+                const SizedBox(height: 32),
+
+                Text(
+                  biometricState.isSuccess
+                      ? 'Verifikasi Berhasil'
+                      : (biometricState.isAuthenticating
+                            ? 'Memindai biometrik...'
+                            : biometricState.warningMessage ?? 'Sentuh ikon sidik jari di atas\nuntuk memulai verifikasi.'),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    color: biometricState.isSuccess
+                        ? Colors.green
+                        : (biometricState.isAuthenticating
+                              ? const Color(0xFF090722)
+                              : Colors.grey.shade700),
+                    fontSize: 16,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+
+                const Spacer(),
+
+                // Attempt counter
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 12,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade100,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: Colors.grey.shade300),
+                  ),
+                  child: Column(
+                    children: [
+                      Text(
+                        'Kesempatan: ${biometricState.attemptsLeft} / 3',
+                        style: TextStyle(
+                          color: Colors.grey.shade800,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildDot(biometricState.attemptsLeft >= 1),
+                          const SizedBox(width: 8),
+                          _buildDot(biometricState.attemptsLeft >= 2),
+                          const SizedBox(width: 8),
+                          _buildDot(biometricState.attemptsLeft >= 3),
+                        ],
                       ),
                     ],
                   ),
-                  child: Icon(
-                    biometricState.isSuccess
-                        ? Icons.check_circle
-                        : Icons.fingerprint,
-                    size: 88,
-                    color: Colors.white,
-                  ),
                 ),
-              ),
-
-              const SizedBox(height: 32),
-
-              // === Indikator Kesempatan Tersisa ===
-              _buildAttemptsIndicator(biometricState.attemptsLeft),
-
-              const SizedBox(height: 24),
-
-              // === Pesan Status / Peringatan ===
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 300),
-                child: biometricState.warningMessage != null
-                    ? Container(
-                        key: ValueKey(biometricState.warningMessage),
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(14),
-                        decoration: BoxDecoration(
-                          color: Colors.orange.shade50,
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: Colors.orange.shade200),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(Icons.warning_amber_rounded,
-                                color: Colors.orange.shade700, size: 20),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                biometricState.warningMessage!,
-                                style: TextStyle(
-                                  color: Colors.orange.shade700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      )
-                    : Text(
-                        biometricState.isAuthenticating
-                            ? 'Sedang memverifikasi...'
-                            : 'Tekan tombol di bawah untuk mencoba lagi',
-                        key: const ValueKey('default'),
-                        style: const TextStyle(color: Colors.grey, fontSize: 14),
-                      ),
-              ),
-
-              const Spacer(flex: 1),
-
-              // === Tombol Coba Lagi ===
-              if (!biometricState.isAuthenticating && !biometricState.isSuccess)
-                SizedBox(
-                  width: double.infinity,
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: biometricState.attemptsLeft > 0
-                        ? _triggerBiometric
-                        : null,
-                    icon: const Icon(Icons.fingerprint),
-                    label: Text(
-                      biometricState.attemptsLeft > 0
-                          ? 'Verifikasi Sekarang'
-                          : 'Batas Percobaan Habis',
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF1A237E),
-                      disabledBackgroundColor: Colors.grey.shade300,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                ),
-
-              const SizedBox(height: 16),
-
-              // === Loading indicator saat memproses ===
-              if (biometricState.isAuthenticating)
-                const CircularProgressIndicator(
-                  valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF1A237E)),
-                ),
-
-              const Spacer(flex: 1),
-            ],
+                const SizedBox(height: 60),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  /// Widget indikator titik-titik kesempatan
-  Widget _buildAttemptsIndicator(int attemptsLeft) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: List.generate(3, (i) {
-        final bool isActive = i < attemptsLeft;
-        return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 5),
-          width: 12,
-          height: 12,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: isActive ? const Color(0xFF1A237E) : Colors.grey.shade300,
-          ),
-        );
-      }),
+  Widget _buildDot(bool isActive) {
+    return Container(
+      width: 10,
+      height: 10,
+      decoration: BoxDecoration(
+        color: isActive ? const Color(0xFF090722) : Colors.grey.shade300,
+        shape: BoxShape.circle,
+      ),
     );
   }
 }

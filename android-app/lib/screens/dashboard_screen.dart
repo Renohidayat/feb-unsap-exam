@@ -5,14 +5,10 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import '../providers/auth_provider.dart';
 import '../services/notification_service.dart';
+import '../widgets/diagonal_pill.dart';
 
-/// Toleransi waktu masuk ujian dalam menit.
-/// - Mahasiswa boleh masuk mulai [_kToleransiMenitMasuk] menit sebelum waktu ujian.
-/// - Setelah [_kToleransiMenitMasuk] menit dari waktu mulai, mahasiswa dianggap terlambat.
 const int _kToleransiMenitMasuk = 10;
 
-/// Konversi semester ke tingkat (angka Romawi).
-/// Contoh: semester 4 → 'II / 4'
 String _buildTingkat(dynamic semester) {
   final s = int.tryParse(semester?.toString() ?? '') ?? 0;
   if (s <= 0) return '-';
@@ -24,9 +20,6 @@ String _buildTingkat(dynamic semester) {
   return '$roman / $s';
 }
 
-/// Tampilkan dialog input kode terlambat.
-/// Validasi dilakukan langsung dengan membandingkan kode dari Firestore.
-/// Return true jika kode valid, false jika dibatalkan/salah.
 Future<bool> _showLateCodeDialog(BuildContext context, String examId, String nim) async {
   final controller = TextEditingController();
   String? errorMsg;
@@ -37,11 +30,13 @@ Future<bool> _showLateCodeDialog(BuildContext context, String examId, String nim
     barrierDismissible: false,
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) => AlertDialog(
+        backgroundColor: Colors.white,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
         icon: const Icon(Icons.lock_clock, color: Colors.orange, size: 48),
         title: const Text(
           'Akses Terlambat',
           textAlign: TextAlign.center,
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF090722)),
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
@@ -57,15 +52,15 @@ Future<bool> _showLateCodeDialog(BuildContext context, String examId, String nim
               keyboardType: TextInputType.number,
               maxLength: 6,
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 10),
+              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, letterSpacing: 10, color: Color(0xFF090722)),
               decoration: InputDecoration(
                 counterText: '',
                 hintText: '000000',
                 hintStyle: TextStyle(color: Colors.grey.shade300, letterSpacing: 10),
-                border: OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+                border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(8),
-                  borderSide: const BorderSide(color: Colors.orange, width: 2),
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(color: Color(0xFFEE9108), width: 2),
                 ),
                 errorText: errorMsg,
               ),
@@ -75,12 +70,13 @@ Future<bool> _showLateCodeDialog(BuildContext context, String examId, String nim
         actions: [
           TextButton(
             onPressed: loading ? null : () => Navigator.pop(ctx, false),
-            child: const Text('Batal'),
+            child: const Text('Batal', style: TextStyle(color: Colors.grey)),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.orange.shade700,
+              backgroundColor: const Color(0xFFEE9108),
               foregroundColor: Colors.white,
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
             ),
             onPressed: loading
                 ? null
@@ -95,7 +91,6 @@ Future<bool> _showLateCodeDialog(BuildContext context, String examId, String nim
                       errorMsg = null;
                     });
                     try {
-                      // Ambil kode dari Firestore dan bandingkan langsung
                       final snap = await FirebaseFirestore.instance
                           .collection('exams')
                           .doc(examId)
@@ -116,10 +111,6 @@ Future<bool> _showLateCodeDialog(BuildContext context, String examId, String nim
                         });
                         return;
                       }
-                      // SECURITY TODO: Firestore rules must restrict 'late_access_code'
-                      // field to admin/pengawas roles only. Students should not be able
-                      // to read this field directly. Consider using a Cloud Function
-                      // (validateLateCode) once deployed for true server-side validation.
                       final storedCode = data['late_access_code']?.toString().trim() ?? '';
                       if (storedCode.isEmpty) {
                         setState(() {
@@ -162,10 +153,15 @@ class DashboardScreen extends ConsumerStatefulWidget {
 }
 
 class _DashboardScreenState extends ConsumerState<DashboardScreen> {
+  String _filter = 'Semua';
+  Stream<QuerySnapshot>? _examsStream;
+  Stream<QuerySnapshot>? _sessionsStream;
+  String? _cachedNim;
+  DateTime? _cachedDate;
+
   @override
   void initState() {
     super.initState();
-    // Setup FCM foreground handler — tampilkan snackbar saat ujian dimulai
     WidgetsBinding.instance.addPostFrameCallback((_) {
       NotificationService.setupForegroundHandler(
         onExamStarted: (examId) {
@@ -197,7 +193,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
         },
       );
 
-      // Setup handler tap notifikasi dari background
       NotificationService.setupBackgroundTapHandler(
         onNavigate: (route) {
           if (mounted) context.go(route);
@@ -208,60 +203,67 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Tanggal hari ini tanpa jam untuk filter
     final today = DateTime.now();
     final todayStart = DateTime(today.year, today.month, today.day);
     final todayEnd = DateTime(today.year, today.month, today.day, 23, 59, 59);
 
+    final authState = ref.watch(authProvider);
+    final studentName = authState.displayName ?? '-';
+    final studentNim = authState.nim ?? '-';
+    final studentJurusan = authState.jurusan?.toLowerCase().trim() ?? '';
+    final studentSemester = int.tryParse(authState.semester?.toString().trim() ?? '');
+    final studentKelas = authState.className?.trim() ?? '';
+
+    // Cache streams to prevent flickering (ConnectionState.waiting reset) on filter state changes
+    if (_examsStream == null || _cachedDate == null || _cachedDate!.day != today.day) {
+      _cachedDate = today;
+      _examsStream = FirebaseFirestore.instance
+          .collection('exams')
+          .where('start_time', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .where('start_time', isLessThanOrEqualTo: Timestamp.fromDate(todayEnd))
+          .snapshots();
+    }
+
+    if (_sessionsStream == null || _cachedNim != studentNim) {
+      _cachedNim = studentNim;
+      _sessionsStream = FirebaseFirestore.instance
+          .collection('exam_sessions')
+          .where('userId', isEqualTo: studentNim)
+          .snapshots();
+    }
+
+    final initial = studentName.isNotEmpty && studentName != '-' ? studentName[0].toUpperCase() : 'M';
+
+    final isS2 = studentJurusan.contains('magister') ||
+        studentJurusan.contains('pasca') ||
+        studentJurusan.contains('s2') ||
+        studentJurusan == 'magister management';
+
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dashboard Ujian'),
-        automaticallyImplyLeading: false,
-      ),
+      backgroundColor: const Color(0xFFF1F5F9),
       body: StreamBuilder<QuerySnapshot>(
-        stream: FirebaseFirestore.instance
-            .collection('exams')
-            .where('start_time', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
-            .where('start_time', isLessThanOrEqualTo: Timestamp.fromDate(todayEnd))
-            .snapshots(),
+        stream: _examsStream!,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
             return const Center(child: CircularProgressIndicator());
           }
 
-          final allExams = snapshot.data!.docs;
-          
-          final authState = ref.watch(authProvider);
-          final studentJurusan = authState.jurusan?.toLowerCase().trim() ?? '';
-          final studentSemester = int.tryParse(authState.semester?.toString().trim() ?? '');
-          final studentKelas = authState.className?.trim() ?? '';
-          final studentKelasUpper = studentKelas.toUpperCase();
+          final allExamsDocs = snapshot.data?.docs ?? [];
 
-          // Deteksi apakah mahasiswa Pasca Sarjana (tidak ada filter semester ketat)
-          // Cek: 'magister', 'pasca', 's2', atau jurusan mengandung 'magister manajemen'
-          final isS2 = studentJurusan.contains('magister') ||
-              studentJurusan.contains('pasca') ||
-              studentJurusan.contains('s2') ||
-              studentJurusan == 'magister manajemen';
+          // Filter exams for student
+          final filteredExams = allExamsDocs.where((doc) {
+            final data = doc.data() as Map<String, dynamic>;
+            final status = data['status'] as String? ?? '';
+            if (status != 'active' && status != 'completed' && status != 'ended') {
+              return false;
+            }
 
-            // Hanya tampilkan ujian yang sedang aktif (active)
-            // completed/ended bisa dilihat di Riwayat Ujian
-            // scheduled/approved = belum mulai sesi, tidak tampil ke mahasiswa
-            final exams = allExams.where((doc) {
-              final data = doc.data() as Map<String, dynamic>;
-              final status = data['status'] as String? ?? '';
-              if (status != 'active') {
-                return false;
-              }
-
-            // Filter Jurusan/Prodi
             final examJurusan = (data['jurusan'] as String?)?.toLowerCase().trim() ??
                 (data['prodi'] as String?)?.toLowerCase().trim() ?? '';
             if (examJurusan.isNotEmpty && studentJurusan.isNotEmpty && examJurusan != studentJurusan) {
               return false;
             }
 
-            // Filter Semester (skip untuk S2/Pasca Sarjana)
             if (!isS2) {
               final examSemester = (data['semester'] as num?)?.toInt();
               if (examSemester != null && studentSemester != null && examSemester != studentSemester) {
@@ -269,7 +271,6 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               }
             }
 
-            // Filter Kelas — case-insensitive + trim, support List atau String
             if (studentKelas.isEmpty) return true;
             final studentKelasNorm = studentKelas.trim().toUpperCase();
             final examKelasRaw = data['kelas'];
@@ -286,229 +287,697 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             return true;
           }).toList();
 
-          if (exams.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24.0),
-                child: Text(
-                  'Tidak ada jadwal ujian untuk kelas dan semester Anda hari ini.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(fontSize: 16, color: Colors.black54),
-                ),
-              ),
-            );
-          }
-
-          return ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: exams.length,
-            itemBuilder: (context, index) {
-              final exam = exams[index].data() as Map<String, dynamic>;
-              final examId = exams[index].id;
-
-              // Support both field name formats (snake_case dari admin, camelCase lama)
-              final name = exam['title'] ?? exam['course_name'] ?? exam['courseName'] ?? 'Mata Kuliah';
-
-              final startTimestamp = exam['start_time'] ?? exam['startTime'];
-              if (startTimestamp == null) return const SizedBox.shrink();
-              final startTime = (startTimestamp as Timestamp).toDate();
-
-              final int duration = (exam['duration_minutes'] as num?)?.toInt() ??
-                  (exam['duration'] as num?)?.toInt() ?? 120;
-                  
-              final String sks = exam['sks']?.toString() ?? '-';
-              final String semester = exam['semester']?.toString() ?? '-';
-              final String prodi = exam['prodi'] ?? exam['jurusan'] ?? '-';
-              // Tingkat digenerate otomatis dari semester
-              final String tingkat = exam['tingkat']?.toString().isNotEmpty == true
-                  ? exam['tingkat'].toString()
-                  : _buildTingkat(exam['semester']);
-              final String sifatUjian = exam['sifat_ujian'] ?? 'Tutup Buku';
-              final String dosenName = exam['lecturer_name'] ?? '-';
-
-              // ── Status dari Firestore (ditulis admin) adalah sumber kebenaran utama ──
-              final firestoreStatus = exam['status'] as String? ?? '';
-
-              final now = DateTime.now();
-              final startToleransi = startTime.subtract(Duration(minutes: _kToleransiMenitMasuk));
-              final endTime = startTime.add(Duration(minutes: duration));
-
-              String statusText;
-              Color statusColor;
-              bool canStart;
-
-              // Jika admin sudah mengakhiri → tampilkan Selesai, tombol dikunci
-              if (firestoreStatus == 'completed' || firestoreStatus == 'ended') {
-                statusText = 'Selesai';
-                statusColor = Colors.red;
-                canStart = false;
-              } else if (firestoreStatus == 'cancelled') {
-                statusText = 'Dibatalkan';
-                statusColor = Colors.red;
-                canStart = false;
-              } else if (firestoreStatus == 'active') {
-                // Admin sudah mulai sesi → bisa masuk selama belum lewat endTime
-                canStart = now.isBefore(endTime);
-                statusText = canStart ? 'Berlangsung' : 'Selesai';
-                statusColor = canStart ? Colors.green : Colors.red;
-              } else {
-                // Status 'scheduled' / 'draft' → fallback ke perhitungan waktu
-                if (now.isAfter(endTime)) {
-                  canStart = false;
-                  statusText = 'Selesai';
-                  statusColor = Colors.red;
-                } else if (now.isAfter(startToleransi)) {
-                  canStart = true;
-                  statusText = 'Berlangsung';
-                  statusColor = Colors.green;
-                } else {
-                  canStart = false;
-                  statusText = 'Belum Dimulai';
-                  statusColor = Colors.grey;
+          return StreamBuilder<QuerySnapshot>(
+            stream: _sessionsStream!,
+            builder: (context, sessionSnapshot) {
+              final finishedSessionIds = <String>{};
+              if (sessionSnapshot.hasData) {
+                const finishedStatuses = ['completed', 'submitted'];
+                for (var doc in sessionSnapshot.data!.docs) {
+                  final sessionData = doc.data() as Map<String, dynamic>;
+                  final exId = sessionData['examId'];
+                  if (exId != null && finishedStatuses.contains(sessionData['status'])) {
+                    finishedSessionIds.add(exId);
+                  }
                 }
               }
 
-              // ── Toleransi masuk: _kToleransiMenitMasuk menit setelah start_time ──
-              final toleranceEnd = startTime.add(Duration(minutes: _kToleransiMenitMasuk));
-              final bool isLate = now.isAfter(toleranceEnd) && now.isBefore(endTime);
+              // Calculate metrics based on time & firestore statuses
+              int berlangsung = 0;
+              int belum = 0;
+              int selesai = 0;
+              final now = DateTime.now();
 
-              final studentNim = ref.read(authProvider).nim ?? '';
+              for (var doc in filteredExams) {
+                final exam = doc.data() as Map<String, dynamic>;
+                final examId = doc.id;
+                final status = exam['status'] as String? ?? '';
+                final duration = (exam['duration_minutes'] as num?)?.toInt() ??
+                    (exam['duration'] as num?)?.toInt() ?? 120;
+                final startTimestamp = exam['start_time'] ?? exam['startTime'];
+                final startTime = (startTimestamp as Timestamp).toDate();
+                final endTime = startTime.add(Duration(minutes: duration));
 
-              return StreamBuilder<QuerySnapshot>(
-                stream: FirebaseFirestore.instance
-                    .collection('exam_sessions')
-                    .where('userId', isEqualTo: studentNim)
-                    .snapshots(),
-                builder: (context, sessionSnapshot) {
-                  bool isAlreadyCompleted = false;
-                  bool isLoadingSession = sessionSnapshot.connectionState == ConnectionState.waiting;
-                  
-                  if (sessionSnapshot.hasError) {
-                    print('Error fetching exam sessions: ${sessionSnapshot.error}');
+                if (finishedSessionIds.contains(examId) || status == 'completed' || status == 'ended') {
+                  selesai++;
+                } else if (now.isAfter(endTime)) {
+                  selesai++;
+                } else if (now.isAfter(startTime.subtract(const Duration(minutes: _kToleransiMenitMasuk)))) {
+                  berlangsung++;
+                } else {
+                  belum++;
+                }
+              }
+
+              // Apply UI filter chips dynamically
+              final displayList = filteredExams.where((doc) {
+                if (_filter == 'Semua') return true;
+                final exam = doc.data() as Map<String, dynamic>;
+                final examId = doc.id;
+                final status = exam['status'] as String? ?? '';
+                final duration = (exam['duration_minutes'] as num?)?.toInt() ??
+                    (exam['duration'] as num?)?.toInt() ?? 120;
+                final startTimestamp = exam['start_time'] ?? exam['startTime'];
+                final startTime = (startTimestamp as Timestamp).toDate();
+                final endTime = startTime.add(Duration(minutes: duration));
+                final isCompleted = finishedSessionIds.contains(examId) || now.isAfter(endTime) || status == 'completed' || status == 'ended';
+
+                if (_filter == 'Hari Ini') {
+                  return !isCompleted;
+                } else if (_filter == 'Mendatang') {
+                  return now.isBefore(startTime.subtract(const Duration(minutes: _kToleransiMenitMasuk))) && !isCompleted;
+                } else if (_filter == 'Selesai') {
+                  return isCompleted;
+                }
+                return true;
+              }).toList();
+
+              displayList.sort((a, b) {
+                int getPriority(QueryDocumentSnapshot doc) {
+                  final exam = doc.data() as Map<String, dynamic>;
+                  final examId = doc.id;
+                  final status = exam['status'] as String? ?? '';
+                  final duration = (exam['duration_minutes'] as num?)?.toInt() ??
+                      (exam['duration'] as num?)?.toInt() ?? 120;
+                  final startTimestamp = exam['start_time'] ?? exam['startTime'];
+                  if (startTimestamp == null) return 3;
+                  final startTime = (startTimestamp as Timestamp).toDate();
+                  final endTime = startTime.add(Duration(minutes: duration));
+
+                  if (finishedSessionIds.contains(examId) || now.isAfter(endTime) || status == 'completed' || status == 'ended') {
+                    return 3; // Selesai
+                  } else if (now.isAfter(startTime.subtract(const Duration(minutes: _kToleransiMenitMasuk)))) {
+                    return 1; // Berlangsung
+                  } else {
+                    return 2; // Menunggu (Mendatang)
                   }
+                }
 
-                  if (sessionSnapshot.hasData && sessionSnapshot.data!.docs.isNotEmpty) {
-                    const finishedStatuses = ['completed', 'submitted'];
-                    for (var doc in sessionSnapshot.data!.docs) {
-                      final sessionData = doc.data() as Map<String, dynamic>;
-                      // Filter examId secara manual di memori untuk menghindari error Composite Index Firestore
-                      if (sessionData['examId'] == examId && finishedStatuses.contains(sessionData['status'])) {
-                        isAlreadyCompleted = true;
-                        break;
-                      }
-                    }
-                  }
+                final pA = getPriority(a);
+                final pB = getPriority(b);
+                if (pA != pB) return pA.compareTo(pB);
 
-                  String displayStatusText = statusText;
-                  Color displayStatusColor = statusColor;
-                  bool finalCanStart = canStart;
+                final timeA = ((a.data() as Map<String, dynamic>)['start_time'] as Timestamp?)?.toDate() ?? DateTime.now();
+                final timeB = ((b.data() as Map<String, dynamic>)['start_time'] as Timestamp?)?.toDate() ?? DateTime.now();
+                return timeA.compareTo(timeB);
+              });
 
-                  if (isLoadingSession) {
-                    displayStatusText = 'Memeriksa...';
-                    displayStatusColor = Colors.grey;
-                    finalCanStart = false;
-                  } else if (isAlreadyCompleted) {
-                    displayStatusText = 'Sudah Selesai';
-                    displayStatusColor = Colors.grey;
-                    finalCanStart = false;
-                  }
-
-                  return Card(
-                    elevation: 4,
-                    margin: const EdgeInsets.only(bottom: 16),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  name,
-                                  style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              return Stack(
+                children: [
+                  // Background Header
+                  Container(
+                    height: 240,
+                    decoration: const BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Color(0xFF090722), Color(0xFFEE9108)],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.vertical(bottom: Radius.circular(30)),
+                    ),
+                    child: Stack(
+                      children: [
+                        const DiagonalPill(width: 250, height: 40, top: -10, left: -50),
+                        const DiagonalPill(width: 300, height: 50, top: 100, left: 200),
+                        const DiagonalPill(width: 150, height: 30, top: 180, left: 20),
+                        SafeArea(
+                          bottom: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                            child: Row(
+                              children: [
+                                Container(
+                                  width: 50,
+                                  height: 50,
+                                  decoration: BoxDecoration(
+                                    shape: BoxShape.circle,
+                                    border: Border.all(color: Colors.white, width: 2),
+                                    color: Colors.white,
+                                    image: const DecorationImage(
+                                      image: AssetImage('assets/images/logo_final.png'),
+                                      fit: BoxFit.contain,
+                                    ),
+                                  ),
                                 ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Text(
+                                        'Hi, $studentName',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 18,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                      const SizedBox(height: 4),
+                                      const Text(
+                                        'Temukan Jadwal Ujian Anda',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 13,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                GestureDetector(
+                                  onTap: () => context.push('/notifications'),
+                                  child: const Icon(
+                                    Icons.notifications_none,
+                                    color: Colors.white,
+                                    size: 28,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Main Content
+                  SafeArea(
+                    child: Column(
+                      children: [
+                        const SizedBox(height: 90),
+
+                        // Floating Card Statistics
+                        Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 20),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.black.withOpacity(0.05),
+                                blurRadius: 10,
+                                offset: const Offset(0, 5),
                               ),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                                decoration: BoxDecoration(
-                                  color: displayStatusColor.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: displayStatusColor),
-                                ),
-                                child: Text(
-                                  displayStatusText,
-                                  style: TextStyle(color: displayStatusColor, fontSize: 12),
-                                ),
-                              )
                             ],
                           ),
-                          const SizedBox(height: 8),
-                          Text('Jadwal: ${DateFormat('HH:mm').format(startTime)} WIB'),
-                          Text('Durasi: $duration Menit'),
-                          Text('SKS: $sks  •  Semester: $semester', style: const TextStyle(color: Colors.black87)),
-                          const SizedBox(height: 16),
-                          SizedBox(
-                            width: double.infinity,
-                            child: ElevatedButton(
-                              onPressed: finalCanStart
-                                  ? () async {
-                                      final extraData = {
-                                        'examId': examId,
-                                        'name': name,
-                                        'duration': duration,
-                                        'courseId': exam['course_id'] ?? exam['courseId'] ?? '',
-                                        'courseCode': exam['course_code'] ?? exam['courseCode'] ?? '',
-                                        'courseName': exam['course_name'] ?? exam['courseName'] ?? name,
-                                        'totalQuestions': (exam['questions'] is List ? (exam['questions'] as List).length : exam['totalQuestions'] ?? 0),
-                                        'sks': sks,
-                                        'semester': semester,
-                                        'prodi': prodi,
-                                        'tingkat': tingkat,
-                                        'startTime': startTime.toIso8601String(),
-                                        'sifatUjian': sifatUjian,
-                                        'dosenName': dosenName,
-                                      };
-
-                                      if (isLate) {
-                                        // Mahasiswa terlambat — minta kode pengawas
-                                        if (!context.mounted) return;
-                                        final nim = ref.read(authProvider).nim ?? '';
-                                        final allowed = await _showLateCodeDialog(context, examId, nim);
-                                        if (!allowed) return;
-                                      }
-
-                                      if (!context.mounted) return;
-                                      context.push('/pre-exam', extra: extraData);
-                                    }
-                                  : null,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: isAlreadyCompleted
-                                    ? Colors.grey
-                                    : isLate
-                                        ? Colors.orange.shade700
-                                        : Colors.blue.shade800,
-                                foregroundColor: Colors.white,
+                          child: Column(
+                            children: [
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: const [
+                                  Icon(Icons.stars, color: Color(0xFFF59E0B), size: 24),
+                                  SizedBox(width: 8),
+                                  Text(
+                                    'Ayo Kejar Prestasimu!',
+                                    style: TextStyle(
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.bold,
+                                      color: Color(0xFF1E293B),
+                                    ),
+                                  ),
+                                  SizedBox(width: 8),
+                                  Icon(Icons.school, color: Color(0xFFF59E0B), size: 24),
+                                ],
                               ),
-                              child: Text(
-                                isAlreadyCompleted
-                                    ? 'Sudah Selesai'
-                                    : isLate
-                                        ? 'Masuk (Terlambat)'
-                                        : 'Mulai Ujian',
+                              const SizedBox(height: 16),
+                              Row(
+                                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                children: [
+                                  _buildStatCol('Berlangsung', '$berlangsung', const Color(0xFF22C55E), Icons.play_circle_fill),
+                                  _buildStatCol('Menunggu', '$belum', const Color(0xFFF59E0B), Icons.access_time_filled),
+                                  _buildStatCol('Selesai', '$selesai', const Color(0xFF3B82F6), Icons.check_circle),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Filters Chips
+                        SizedBox(
+                          height: 50,
+                          child: ListView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.symmetric(horizontal: 16),
+                            children: [
+                              _buildFilterChip('Semua'),
+                              _buildFilterChip('Hari Ini'),
+                              _buildFilterChip('Mendatang'),
+                              _buildFilterChip('Selesai'),
+                            ],
+                          ),
+                        ),
+
+                        const Padding(
+                          padding: EdgeInsets.fromLTRB(20, 12, 20, 8),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              'Daftar Ujian',
+                              style: TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF1E293B),
                               ),
                             ),
-                          )
-                        ],
-                      ),
+                          ),
+                        ),
+
+                        // List of exams
+                        Expanded(
+                          child: displayList.isEmpty
+                              ? const Center(
+                                  child: Text(
+                                    'Tidak ada jadwal ujian untuk sesi ini.',
+                                    style: TextStyle(color: Colors.grey),
+                                  ),
+                                )
+                              : ListView.builder(
+                                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 100),
+                                  itemCount: displayList.length,
+                                  itemBuilder: (context, idx) {
+                                    final doc = displayList[idx];
+                                    final examData = doc.data() as Map<String, dynamic>;
+                                    final examId = doc.id;
+
+                                    final name = examData['title'] ?? examData['course_name'] ?? examData['courseName'] ?? 'Mata Kuliah';
+                                    final startTimestamp = examData['start_time'] ?? examData['startTime'];
+                                    if (startTimestamp == null) return const SizedBox.shrink();
+                                    final startTime = (startTimestamp as Timestamp).toDate();
+
+                                    final int duration = (examData['duration_minutes'] as num?)?.toInt() ??
+                                        (examData['duration'] as num?)?.toInt() ?? 120;
+
+                                    final String sks = examData['sks']?.toString() ?? '-';
+                                    final String semester = examData['semester']?.toString() ?? '-';
+                                    final String prodi = examData['prodi'] ?? examData['jurusan'] ?? '-';
+                                    final String tingkat = examData['tingkat']?.toString().isNotEmpty == true
+                                        ? examData['tingkat'].toString()
+                                        : _buildTingkat(examData['semester']);
+                                    final String sifatUjian = examData['sifat_ujian'] ?? 'Tutup Buku';
+                                    final String dosenName = examData['lecturer_name'] ?? '-';
+                                    final String code = examData['course_code'] ?? examData['courseCode'] ?? '-';
+                                    final String room = examData['room'] ?? '-';
+
+                                    final firestoreStatus = examData['status'] as String? ?? '';
+                                    final endTime = startTime.add(Duration(minutes: duration));
+
+                                    String statusText;
+                                    Color statusColor;
+                                    bool canStart;
+
+                                    if (firestoreStatus == 'completed' || firestoreStatus == 'ended') {
+                                      statusText = 'SELESAI';
+                                      statusColor = const Color(0xFF3B82F6);
+                                      canStart = false;
+                                    } else if (firestoreStatus == 'cancelled') {
+                                      statusText = 'DIBATALKAN';
+                                      statusColor = Colors.red;
+                                      canStart = false;
+                                    } else if (firestoreStatus == 'active') {
+                                      canStart = now.isBefore(endTime);
+                                      statusText = canStart ? 'BERLANGSUNG' : 'SELESAI';
+                                      statusColor = canStart ? const Color(0xFF22C55E) : const Color(0xFF3B82F6);
+                                    } else {
+                                      if (now.isAfter(endTime)) {
+                                        canStart = false;
+                                        statusText = 'SELESAI';
+                                        statusColor = const Color(0xFF3B82F6);
+                                      } else if (now.isAfter(startTime.subtract(const Duration(minutes: _kToleransiMenitMasuk)))) {
+                                        canStart = true;
+                                        statusText = 'BERLANGSUNG';
+                                        statusColor = const Color(0xFF22C55E);
+                                      } else {
+                                        canStart = false;
+                                        statusText = 'MENUNGGU';
+                                        statusColor = const Color(0xFFF59E0B);
+                                      }
+                                    }
+
+                                    final toleranceEnd = startTime.add(const Duration(minutes: _kToleransiMenitMasuk));
+                                    final bool isLate = now.isAfter(toleranceEnd) && now.isBefore(endTime);
+
+                                    final isAlreadyCompleted = finishedSessionIds.contains(examId);
+
+                                    if (isAlreadyCompleted) {
+                                      statusText = 'SELESAI';
+                                      statusColor = const Color(0xFF3B82F6);
+                                      canStart = false;
+                                    }
+
+                                    return Container(
+                                      margin: const EdgeInsets.only(bottom: 12),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(16),
+                                        boxShadow: const [
+                                          BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2)),
+                                        ],
+                                        border: Border.all(color: const Color(0xFFF1F5F9)),
+                                      ),
+                                      child: Column(
+                                        children: [
+                                          Padding(
+                                            padding: const EdgeInsets.all(16.0),
+                                            child: Row(
+                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                              children: [
+                                                Container(
+                                                  width: 48,
+                                                  height: 48,
+                                                  decoration: BoxDecoration(
+                                                    color: statusColor.withOpacity(0.1),
+                                                    borderRadius: BorderRadius.circular(12),
+                                                  ),
+                                                  child: Center(
+                                                    child: Text(
+                                                      statusText == 'BERLANGSUNG' ? 'H-0' : (statusText == 'MENUNGGU' ? 'H-1' : '✓'),
+                                                      style: TextStyle(
+                                                        color: statusColor,
+                                                        fontWeight: FontWeight.bold,
+                                                        fontSize: 14,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Expanded(
+                                                  child: Column(
+                                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                                    children: [
+                                                      Row(
+                                                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                                        children: [
+                                                          Expanded(
+                                                            child: Text(
+                                                              name,
+                                                              style: const TextStyle(
+                                                                fontWeight: FontWeight.bold,
+                                                                fontSize: 14,
+                                                              ),
+                                                              overflow: TextOverflow.ellipsis,
+                                                            ),
+                                                          ),
+                                                          Container(
+                                                            padding: const EdgeInsets.symmetric(
+                                                              horizontal: 8,
+                                                              vertical: 4,
+                                                            ),
+                                                            decoration: BoxDecoration(
+                                                              color: statusColor.withOpacity(0.1),
+                                                              borderRadius: BorderRadius.circular(8),
+                                                            ),
+                                                            child: Text(
+                                                              statusText,
+                                                              style: TextStyle(
+                                                                color: statusColor,
+                                                                fontSize: 9,
+                                                                fontWeight: FontWeight.bold,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                      const SizedBox(height: 4),
+                                                      Text(
+                                                        '$code · $sks SKS',
+                                                        style: const TextStyle(
+                                                          color: Color(0xFF94A3B8),
+                                                          fontSize: 11,
+                                                        ),
+                                                      ),
+                                                      const SizedBox(height: 8),
+
+                                                      Container(
+                                                        padding: const EdgeInsets.all(8),
+                                                        decoration: BoxDecoration(
+                                                          color: const Color(0xFFF8FAFC),
+                                                          borderRadius: BorderRadius.circular(8),
+                                                          border: Border.all(color: const Color(0xFFE2E8F0)),
+                                                        ),
+                                                        child: Row(
+                                                          children: [
+                                                            Expanded(
+                                                              child: Column(
+                                                                crossAxisAlignment: CrossAxisAlignment.start,
+                                                                children: [
+                                                                  Row(
+                                                                    children: [
+                                                                      const Icon(
+                                                                        Icons.business_center,
+                                                                        size: 10,
+                                                                        color: Color(0xFF475569),
+                                                                      ),
+                                                                      const SizedBox(width: 4),
+                                                                      Expanded(
+                                                                        child: Text(
+                                                                          '$prodi · Smtr $semester',
+                                                                          style: const TextStyle(
+                                                                            fontSize: 10,
+                                                                            color: Color(0xFF334155),
+                                                                          ),
+                                                                          overflow: TextOverflow.ellipsis,
+                                                                        ),
+                                                                      ),
+                                                                    ],
+                                                                  ),
+                                                                  const SizedBox(height: 4),
+                                                                  Row(
+                                                                    children: [
+                                                                      const Icon(
+                                                                        Icons.meeting_room,
+                                                                        size: 10,
+                                                                        color: Color(0xFF475569),
+                                                                      ),
+                                                                      const SizedBox(width: 4),
+                                                                      Expanded(
+                                                                        child: Text(
+                                                                          'Kelas: $studentKelas | Ruang: $room',
+                                                                          style: const TextStyle(
+                                                                            fontSize: 10,
+                                                                            color: Color(0xFF334155),
+                                                                            fontWeight: FontWeight.w600,
+                                                                          ),
+                                                                          overflow: TextOverflow.ellipsis,
+                                                                        ),
+                                                                      ),
+                                                                    ],
+                                                                  ),
+                                                                ],
+                                                              ),
+                                                            ),
+                                                            Container(
+                                                              width: 1,
+                                                              height: 24,
+                                                              color: const Color(0xFFCBD5E1),
+                                                              margin: const EdgeInsets.symmetric(horizontal: 8),
+                                                            ),
+                                                            Column(
+                                                              crossAxisAlignment: CrossAxisAlignment.start,
+                                                              children: [
+                                                                const Row(
+                                                                  children: [
+                                                                    Icon(
+                                                                      Icons.access_time,
+                                                                      size: 10,
+                                                                      color: Color(0xFF475569),
+                                                                    ),
+                                                                    SizedBox(width: 4),
+                                                                    Text(
+                                                                      'Jam Ujian',
+                                                                      style: TextStyle(
+                                                                        fontSize: 9,
+                                                                        color: Color(0xFF64748B),
+                                                                      ),
+                                                                    ),
+                                                                  ],
+                                                                ),
+                                                                const SizedBox(height: 2),
+                                                                Text(
+                                                                  DateFormat('HH:mm').format(startTime),
+                                                                  style: const TextStyle(
+                                                                    fontSize: 10,
+                                                                    fontWeight: FontWeight.bold,
+                                                                    color: Color(0xFF0F172A),
+                                                                  ),
+                                                                ),
+                                                              ],
+                                                            ),
+                                                          ],
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          if (canStart) ...[
+                                            if (isLate) ...[
+                                              Container(
+                                                margin: const EdgeInsets.symmetric(horizontal: 16),
+                                                padding: const EdgeInsets.all(12),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.red.withOpacity(0.08),
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  border: Border.all(color: Colors.red.withOpacity(0.2)),
+                                                ),
+                                                child: Row(
+                                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                                  children: const [
+                                                    Icon(Icons.lock_outline, color: Colors.red, size: 16),
+                                                    SizedBox(width: 8),
+                                                    Expanded(
+                                                      child: Column(
+                                                        crossAxisAlignment: CrossAxisAlignment.start,
+                                                        children: [
+                                                          Text(
+                                                            'Akses Dikunci — Toleransi Habis',
+                                                            style: TextStyle(
+                                                              color: Colors.red,
+                                                              fontWeight: FontWeight.bold,
+                                                              fontSize: 11,
+                                                            ),
+                                                          ),
+                                                          SizedBox(height: 2),
+                                                          Text(
+                                                            'Diperlukan kode dari pengawas untuk masuk.',
+                                                            style: TextStyle(color: Colors.red, fontSize: 11),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                              const SizedBox(height: 12),
+                                            ],
+                                            Padding(
+                                              padding: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
+                                              child: ElevatedButton(
+                                                onPressed: () async {
+                                                  final extraData = {
+                                                    'examId': examId,
+                                                    'name': name,
+                                                    'duration': duration,
+                                                    'courseId': examData['course_id'] ?? examData['courseId'] ?? '',
+                                                    'courseCode': examData['course_code'] ?? examData['courseCode'] ?? '',
+                                                    'courseName': examData['course_name'] ?? examData['courseName'] ?? name,
+                                                    'totalQuestions': (examData['questions'] is List ? (examData['questions'] as List).length : examData['totalQuestions'] ?? 0),
+                                                    'sks': sks,
+                                                    'semester': semester,
+                                                    'prodi': prodi,
+                                                    'tingkat': tingkat,
+                                                    'startTime': startTime.toIso8601String(),
+                                                    'sifatUjian': sifatUjian,
+                                                    'dosenName': dosenName,
+                                                  };
+
+                                                  if (isLate) {
+                                                    if (!context.mounted) return;
+                                                    final allowed = await _showLateCodeDialog(context, examId, studentNim);
+                                                    if (!allowed) return;
+                                                  }
+
+                                                  if (!context.mounted) return;
+                                                  context.push('/pre-exam', extra: extraData);
+                                                },
+                                                style: ElevatedButton.styleFrom(
+                                                  backgroundColor: isLate
+                                                      ? const Color(0xFF991B1B)
+                                                      : const Color(0xFF090722),
+                                                  minimumSize: const Size(double.infinity, 44),
+                                                  shape: RoundedRectangleBorder(
+                                                    borderRadius: BorderRadius.circular(12),
+                                                  ),
+                                                  padding: EdgeInsets.zero,
+                                                ),
+                                                child: Row(
+                                                  mainAxisAlignment: MainAxisAlignment.center,
+                                                  children: [
+                                                    Icon(
+                                                      isLate ? Icons.lock_outline : Icons.lock_open,
+                                                      color: Colors.white,
+                                                      size: 16,
+                                                    ),
+                                                    const SizedBox(width: 8),
+                                                    Text(
+                                                      isLate ? 'Gunakan Kode Pengawas' : 'MULAI UJIAN',
+                                                      style: const TextStyle(
+                                                        color: Colors.white,
+                                                        fontWeight: FontWeight.bold,
+                                                      ),
+                                                    ),
+                                                  ],
+                                                ),
+                                              ),
+                                            ),
+                                          ],
+                                        ],
+                                      ),
+                                    );
+                                  },
+                                ),
+                        ),
+                      ],
                     ),
-                  );
-                },
+                  ),
+                ],
               );
             },
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildStatCol(String label, String val, Color color, IconData icon) {
+    return Column(
+      children: [
+        Icon(icon, color: color, size: 28),
+        const SizedBox(height: 4),
+        Text(
+          val,
+          style: const TextStyle(
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+            color: Color(0xFF1E293B),
+          ),
+        ),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 12,
+            color: Color(0xFF64748B),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildFilterChip(String label) {
+    bool active = _filter == label;
+    return GestureDetector(
+      onTap: () => setState(() => _filter = label),
+      child: Container(
+        margin: const EdgeInsets.only(right: 8, top: 4, bottom: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF090722) : Colors.transparent,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              color: active ? Colors.white : const Color(0xFF94A3B8),
+              fontWeight: active ? FontWeight.bold : FontWeight.normal,
+              fontSize: 12,
+            ),
+          ),
+        ),
       ),
     );
   }

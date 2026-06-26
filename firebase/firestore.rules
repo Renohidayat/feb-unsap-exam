@@ -43,7 +43,7 @@ service cloud.firestore {
     }
 
     function isPengawas() {
-      return isAuthenticated() && role() in ['super_admin', 'admin_fakultas', 'admin', 'dosen', 'pengawas'];
+      return isAuthenticated() && role() in ['super_admin', 'admin_fakultas', 'admin', 'dosen'];
     }
 
     function isStaff() {
@@ -65,17 +65,9 @@ service cloud.firestore {
     // USERS — Koleksi profil mahasiswa dan admin
     // ================================================================
     match /users/{userId} {
-      // Izinkan query (list) untuk login iOS PWA:
-      // iOS PWA query berdasarkan nim_nip SEBELUM authenticated.
-      // Hanya boleh query jika filter nim_nip dan role='student'.
-      // Ini diperlukan untuk proses login (verifikasi NIM + tanggal lahir).
-      allow list: if true;
-
-      // Baca dokumen by UID: hanya milik sendiri atau staff
-      allow get: if isAuthenticated() && (
-        uid() == userId ||
-        isStaff()
-      );
+      // Mencegah pencurian data: Hanya izinkan get (jika tahu NIM), larang list secara publik!
+      allow list: if isStaff();
+      allow get: if true;
 
       // Mahasiswa bisa update dokumen sendiri (field aman saja)
       allow update: if isAuthenticated() && uid() == userId &&
@@ -244,6 +236,13 @@ service cloud.firestore {
     match /seb_configs/{configId} {
       allow read: if isAuthenticated();
       allow write: if isDosen();
+    }
+
+    // ================================================================
+    // NOTIFICATIONS — Pusat Notifikasi
+    // ================================================================
+    match /notifications/{notifId} {
+      allow read, write: if isAuthenticated();
     }
   }
 }

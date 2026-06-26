@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { collection, query, orderBy, updateDoc, doc, onSnapshot, getDocs, where, getDoc } from 'firebase/firestore';
+import { collection, query, orderBy, updateDoc, doc, onSnapshot, getDocs, where, getDoc, deleteDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
-import { Calendar, Search, Play, Square, Users, Building, X, Save } from 'lucide-react';
+import { Calendar, Search, Play, Square, Users, Building, X, Save, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { sendExamStartedNotification } from '../lib/fcm_service';
 
@@ -100,7 +100,7 @@ export const ExamSchedulePage = () => {
       const roomSnap = await getDocs(query(collection(db, 'rooms')));
       setRooms(roomSnap.docs.map(d => ({ id: d.id, ...d.data() })));
 
-      const pSnap = await getDocs(query(collection(db, 'users'), where('role', 'in', ['pengawas', 'dosen'])));
+      const pSnap = await getDocs(query(collection(db, 'users'), where('role', '==', 'dosen')));
       setPengawas(pSnap.docs.map(d => ({ id: d.id, ...d.data() })));
     } catch (e) {
       console.error(e);
@@ -136,6 +136,17 @@ export const ExamSchedulePage = () => {
       alert('Gagal menyimpan data.');
     } finally {
       setSavingAssign(false);
+    }
+  };
+
+  const handleDeleteExam = async (id: string) => {
+    if (!window.confirm('Apakah Anda yakin ingin menghapus jadwal sesi ujian ini? Tindakan ini tidak dapat dibatalkan.')) return;
+    try {
+      await deleteDoc(doc(db, 'exams', id));
+      alert('Jadwal ujian berhasil dihapus.');
+    } catch (err) {
+      console.error('Gagal menghapus ujian:', err);
+      alert('Gagal menghapus jadwal ujian.');
     }
   };
 
@@ -307,6 +318,16 @@ export const ExamSchedulePage = () => {
                                className="bg-[#aa3bff]/10 text-[#aa3bff] px-3 py-1.5 rounded-md text-xs font-bold hover:bg-[#aa3bff]/20 transition text-center">
                                Monitor
                              </Link>
+
+                             {/* Hapus Sesi Ujian */}
+                             {(profile?.role === 'super_admin' || 
+                                profile?.role === 'admin_fakultas' || 
+                                (profile?.role === 'dosen' && ['draft', 'menunggu_approval', 'approved', 'ditolak', 'scheduled'].includes(exam.status))) && (
+                                  <button onClick={() => handleDeleteExam(exam.id)}
+                                    className="bg-red-50 text-red-600 px-3 py-1.5 rounded-md text-xs font-bold hover:bg-red-100 border border-red-200 transition flex items-center gap-1 justify-center">
+                                    <Trash2 size={13}/> Hapus Sesi
+                                  </button>
+                             )}
                            </div>
                          </td>
                       </tr>

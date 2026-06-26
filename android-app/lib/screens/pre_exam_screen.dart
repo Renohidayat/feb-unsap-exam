@@ -30,7 +30,7 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
       final userId = ref.read(authProvider).userId ?? '';
       final examId = widget.examData['examId'];
 
-      // ─── CEK 0: Apakah mahasiswa sudah menyelesaikan ujian ini? ───
+      // Check if already completed
       final completedQuery = await FirebaseFirestore.instance
           .collection('exam_sessions')
           .where('examId', isEqualTo: examId)
@@ -81,8 +81,7 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
         return;
       }
 
-      // ─── CEK 1: Apakah ada sesi 'kicked' untuk ujian + mahasiswa ini? ───
-      // Jika ada, mahasiswa TIDAK boleh masuk sampai admin aktifkan kembali.
+      // Check if kicked
       final kickedQuery = await FirebaseFirestore.instance
           .collection('exam_sessions')
           .where('examId', isEqualTo: examId)
@@ -92,7 +91,6 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
           .get();
 
       if (kickedQuery.docs.isNotEmpty) {
-        // Mahasiswa masih dalam status dikeluarkan — tampilkan dialog blokir
         if (!mounted) return;
         setState(() => _isLoading = false);
         await showDialog(
@@ -128,16 +126,11 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
         return;
       }
 
-      // ─── Sesi 'kicked' tidak ada — lanjutkan masuk ujian ───
-
-      // 1. Aktivasi FLAG_SECURE & Kiosk Mode
+      // Enable kiosk mode
       await KioskService.enableSecureFlag();
       await KioskService.startKioskMode();
 
-      // ─── CEK 2: Apakah ada sesi 'active' yang bisa di-resume? ───
-      // Kasus ini terjadi saat admin mereaktivasi sesi (kicked → active).
       String sessionId;
-      bool isResuming = false;
 
       final existingSessionQuery = await FirebaseFirestore.instance
           .collection('exam_sessions')
@@ -149,17 +142,12 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
           .get();
 
       if (existingSessionQuery.docs.isNotEmpty) {
-        // Sesi aktif ditemukan → lanjutkan, JANGAN buat sesi baru
         sessionId = existingSessionQuery.docs.first.id;
-        isResuming = true;
-        print('♻️ [PreExamScreen] Melanjutkan sesi existing: $sessionId');
-
         await FirebaseFirestore.instance
             .collection('exam_sessions')
             .doc(sessionId)
             .update({'resumed_at': FieldValue.serverTimestamp()});
       } else {
-        // Tidak ada sesi → buat baru
         final authState = ref.read(authProvider);
         final studentName = authState.displayName ?? '';
         final studentNim = authState.nim ?? userId;
@@ -169,13 +157,13 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
         
         final sessionRef = await FirebaseFirestore.instance.collection('exam_sessions').add({
           'examId': examId,
-          'userId': userId,          // NIM — dipakai sebagai identifier unik
-          'nim': studentNim,         // NIM eksplisit
-          'studentName': studentName, // Nama lengkap mahasiswa
-          'name': studentName.isNotEmpty ? studentName : studentNim, // fallback ke NIM
-          'className': studentClass,  // Kelas mahasiswa (misal: AKB-6A)
-          'jurusan': studentJurusan,  // Program studi mahasiswa
-          'semester': studentSemester,// Semester mahasiswa
+          'userId': userId,
+          'nim': studentNim,
+          'studentName': studentName,
+          'name': studentName.isNotEmpty ? studentName : studentNim,
+          'className': studentClass,
+          'jurusan': studentJurusan,
+          'semester': studentSemester,
           'examTitle': widget.examData['courseName'] ?? widget.examData['name'] ?? '',
           'courseName': widget.examData['courseName'] ?? widget.examData['name'] ?? '',
           'courseCode': widget.examData['courseCode'] ?? '',
@@ -187,10 +175,8 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
           'status': 'active',
         });
         sessionId = sessionRef.id;
-        print('🆕 [PreExamScreen] Sesi baru dibuat: $sessionId (${studentName.isNotEmpty ? studentName : studentNim})');
       }
 
-      // 3. Mulai heartbeat & violation listener
       final totalQ = widget.examData['totalQuestions'] as int? ?? 0;
       ref.read(heartbeatNotifierProvider.notifier).startHeartbeat(
         sessionId,
@@ -208,7 +194,6 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
         },
       );
 
-      print('🎯 [PreExamScreen] Initializing violation listener - sessionId: $sessionId, isResuming: $isResuming');
       ref.read(violationNotifierProvider.notifier).initialize(sessionId, userId);
 
       if (!mounted) return;
@@ -228,7 +213,6 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
     }
   }
 
-  // ── Helper: baris info di kartu ──
   Widget _infoRow(String label, String value) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -236,17 +220,25 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(
-            width: 150,
+            width: 140,
             child: Text(
               label,
-              style: const TextStyle(fontSize: 13, color: Colors.black54, fontWeight: FontWeight.w500),
+              style: const TextStyle(
+                fontSize: 13,
+                color: Color(0xFF64748B),
+                fontWeight: FontWeight.w500,
+              ),
             ),
           ),
-          const Text(': ', style: TextStyle(color: Colors.black54)),
+          const Text(': ', style: TextStyle(color: Color(0xFF64748B))),
           Expanded(
             child: Text(
               value,
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: Colors.black87),
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.bold,
+                color: Color(0xFF0F172A),
+              ),
             ),
           ),
         ],
@@ -254,7 +246,7 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
     );
   }
 
-  Widget _divider() => Divider(height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade200);
+  Widget _divider() => Divider(height: 1, indent: 16, endIndent: 16, color: Colors.grey.shade100);
 
   String _buildTingkat(dynamic semester) {
     final s = int.tryParse(semester?.toString() ?? '') ?? 0;
@@ -305,11 +297,21 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: const Color(0xFFF8FAFC),
       appBar: AppBar(
-        title: const Text('Konfirmasi Ujian'),
-        automaticallyImplyLeading: false, // User tidak boleh gampang kembali
+        title: const Text(
+          'Konfirmasi Ujian',
+          style: TextStyle(
+            color: Color(0xFF090722),
+            fontWeight: FontWeight.bold,
+            fontSize: 18,
+          ),
+        ),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        automaticallyImplyLeading: false,
         leading: IconButton(
-          icon: const Icon(Icons.close),
+          icon: const Icon(Icons.close, color: Color(0xFF090722)),
           onPressed: () => context.pop(),
         ),
       ),
@@ -318,25 +320,29 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // ── Header judul ujian ──
             Text(
               widget.examData['name'] ?? '-',
-              style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+              style: const TextStyle(
+                fontSize: 22,
+                fontWeight: FontWeight.w800,
+                color: Color(0xFF090722),
+                letterSpacing: -0.5,
+              ),
             ),
             const SizedBox(height: 16),
 
-            // ── Kartu Informasi Ujian ──
+            // Exam Info Card
             Container(
               width: double.infinity,
               decoration: BoxDecoration(
                 color: Colors.white,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.grey.shade300),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFE2E8F0)),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Colors.black.withOpacity(0.02),
                     blurRadius: 8,
-                    offset: const Offset(0, 2),
+                    offset: const Offset(0, 4),
                   ),
                 ],
               ),
@@ -372,58 +378,123 @@ class _PreExamScreenState extends ConsumerState<PreExamScreen> {
 
             const SizedBox(height: 20),
 
-            // ── Peraturan ──
+            // Warning block
             Container(
               width: double.infinity,
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.red.shade50,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.red.shade200),
+                color: const Color(0xFFFEF2F2),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: const Color(0xFFFCA5A5)),
               ),
-              child: const Text(
-                'PERHATIAN:\n\n'
-                '1. Saat Anda menekan "Masuk Ujian", layar akan dikunci (Kiosk Mode).\n'
-                '2. Anda tidak dapat membuka aplikasi lain, membagi layar, atau melakukan screenshot.\n'
-                '3. Pelanggaran terhadap aturan ini akan dicatat dan dapat mengakibatkan ujian dihentikan secara sepihak oleh pengawas.',
-                style: TextStyle(fontSize: 14, height: 1.6, color: Colors.redAccent),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(
+                    Icons.warning_amber_rounded,
+                    color: Color(0xFFDC2626),
+                    size: 24,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'PERHATIAN:',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFFDC2626),
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          '1. Saat Anda menekan "Masuk Ujian", layar akan dikunci (Kiosk Mode).\n'
+                          '2. Anda tidak dapat membuka aplikasi lain, membagi layar, atau melakukan screenshot.\n'
+                          '3. Pelanggaran terhadap aturan ini akan dicatat dan dapat mengakibatkan ujian dihentikan secara sepihak oleh pengawas.',
+                          style: TextStyle(
+                            fontSize: 12,
+                            height: 1.6,
+                            color: const Color(0xFFDC2626).withOpacity(0.9),
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
 
             const SizedBox(height: 20),
 
-            // ── Checkbox persetujuan ──
+            // Agreement checkbox
             Row(
               children: [
                 Checkbox(
                   value: _agreed,
+                  activeColor: const Color(0xFF090722),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4)),
                   onChanged: (val) => setState(() => _agreed = val ?? false),
                 ),
                 const Expanded(
-                  child: Text('Saya mengerti dan menyetujui semua aturan di atas.'),
+                  child: Text(
+                    'Saya mengerti dan menyetujui semua aturan di atas.',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                      color: Color(0xFF334155),
+                    ),
+                  ),
                 ),
               ],
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
 
-            // ── Tombol Masuk ──
-            SizedBox(
-              width: double.infinity,
-              height: 50,
-              child: ElevatedButton(
-                onPressed: _agreed && !_isLoading ? _enterExam : null,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.blue.shade800,
-                  foregroundColor: Colors.white,
+            // Submit Button
+            GestureDetector(
+              onTap: _agreed && !_isLoading ? _enterExam : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                height: 52,
+                width: double.infinity,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(12),
+                  color: !_agreed
+                      ? const Color(0xFFCBD5E1)
+                      : const Color(0xFF090722),
+                  boxShadow: _agreed && !_isLoading
+                      ? [
+                          BoxShadow(
+                            color: const Color(0xFF090722).withOpacity(0.2),
+                            blurRadius: 10,
+                            offset: const Offset(0, 4),
+                          )
+                        ]
+                      : null,
                 ),
-                child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Masuk Ujian', style: TextStyle(fontSize: 18)),
+                child: Center(
+                  child: _isLoading
+                      ? const SizedBox(
+                          width: 24,
+                          height: 24,
+                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                        )
+                      : const Text(
+                          'Masuk Ujian',
+                          style: TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                            color: Colors.white,
+                          ),
+                        ),
+                ),
               ),
             ),
 
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
           ],
         ),
       ),

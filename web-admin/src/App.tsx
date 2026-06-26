@@ -43,13 +43,13 @@ function App() {
 
         {/* Live Monitoring (Super Admin, Dosen, Pengawas) */}
         <Route path="/live-monitoring" element={
-          <ProtectedRoute allowedRoles={['super_admin', 'dosen', 'pengawas']}>
+          <ProtectedRoute allowedRoles={['super_admin', 'dosen']}>
             <LiveMonitorPage />
           </ProtectedRoute>
         } />
         
         <Route path="/detail-pelanggaran" element={
-          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'dosen', 'pengawas']}>
+          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'dosen']}>
             <ViolationDetailPage />
           </ProtectedRoute>
         } />
@@ -76,7 +76,7 @@ function App() {
           </ProtectedRoute>
         } />
         <Route path="/jadwal-ujian" element={
-          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'dosen', 'pengawas', 'staff_pelayanan']}>
+          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'dosen', 'staff_pelayanan']}>
             <ExamSchedulePage />
           </ProtectedRoute>
         } />
@@ -91,7 +91,7 @@ function App() {
           </ProtectedRoute>
         } />
         <Route path="/laporan-integritas" element={
-          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'dosen', 'pengawas']}>
+          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'dosen']}>
             <IntegrityReportPage />
           </ProtectedRoute>
         } />
@@ -116,7 +116,7 @@ function App() {
         } />
 
         <Route path="/absensi" element={
-          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'staff_pelayanan']}>
+          <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'staff_pelayanan', 'dosen']}>
             <AbsensiPage />
           </ProtectedRoute>
         } />

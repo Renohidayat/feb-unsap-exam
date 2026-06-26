@@ -72,11 +72,15 @@ dev_dependencies:
   flutter_lints: ^4.0.0
   build_runner: ^2.4.13
   riverpod_generator: ^2.6.1
+  flutter_launcher_icons: ^0.13.1
 
 flutter:
   uses-material-design: true
-  # Uncomment dan tambahkan aset ketika sudah ada file logo & animasi:
-  # assets:
-  #   - assets/images/logo_feb_unsap.png
-  #   - assets/animations/shield_scan.json
-  #   - assets/animations/radar.json
+  assets:
+    - assets/images/logo_final.png
+    - assets/images/profile.jpg
+
+flutter_launcher_icons:
+  android: "ic_launcher"
+  image_path: "assets/images/logo_final.png"
+  remove_alpha_ios: true

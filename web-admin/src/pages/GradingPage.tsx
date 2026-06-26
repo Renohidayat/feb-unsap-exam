@@ -26,7 +26,7 @@ export const GradingPage = () => {
   const [answersMap, setAnswersMap] = useState<Record<string, Answer[]>>({});
   
   // Local state for grading inputs
-  const [gradingState, setGradingState] = useState<Record<string, { score: number, feedback: string }>>({});
+  const [gradingState, setGradingState] = useState<Record<string, { score: number | string, feedback: string }>>({});
 
   useEffect(() => {
     const fetchExams = async () => {
@@ -130,7 +130,7 @@ export const GradingPage = () => {
     }
   };
 
-  const handleScoreChange = (submissionId: string, answerId: string, score: number) => {
+  const handleScoreChange = (submissionId: string, answerId: string, score: number | string) => {
     setGradingState(prev => ({
       ...prev,
       [`${submissionId}_${answerId}`]: { ...prev[`${submissionId}_${answerId}`], score }
@@ -162,21 +162,14 @@ export const GradingPage = () => {
       for (const ans of answers as any[]) {
         const grade = gradingState[`${submissionId}_${ans.id}`];
         const q = examQuestions[ans.question_index];
-        const tipe = ans.tipe || q?.tipe || 'essay';
         const bobot = ans.max_score || q?.bobot || 0;
         maxPossible += bobot;
 
-        if (tipe === 'pilgan') {
-          // Auto-grade pilgan: bandingkan jawaban dengan kunci
-          const kunci = ans.kunci || q?.kunci_jawaban || '';
-          const jawaban = ans.answer_text || '';
-          const isCorrect = kunci && jawaban.toLowerCase() === kunci.toLowerCase();
-          const autoScore = isCorrect ? bobot : 0;
-          totalScore += autoScore;
-          gradeUpdates[ans.id] = { score: autoScore, feedback: isCorrect ? 'Benar' : `Salah (Kunci: ${kunci.toUpperCase()})`, graded_by: 'auto' };
+        if (false) {
+          // Auto-grade pilgan disable karena dinilai manual
         } else {
           // Manual grade untuk essay/perhitungan/uraian
-          const s = grade?.score || 0;
+          const s = Number(grade?.score) || 0;
           totalScore += s;
           gradeUpdates[ans.id] = {
             score: s,
@@ -355,8 +348,7 @@ export const GradingPage = () => {
                                     </div>
                                   )}
 
-                                  {/* Grading Form — sembunyikan untuk pilgan (auto-grade) */}
-                                  {(ans as any).tipe !== 'pilgan' ? (
+                                  {/* Grading Form */}
                                   <div className="flex gap-4 border-t border-slate-100 pt-4">
                                     <div className="w-1/4">
                                       <label className="block text-xs font-bold text-slate-500 mb-1">Nilai (0 - {ans.max_score || 100})</label>
@@ -366,7 +358,7 @@ export const GradingPage = () => {
                                         max={ans.max_score || 100}
                                         disabled={isFinalized}
                                         value={grade.score}
-                                        onChange={e => handleScoreChange(sub.id, ans.id, parseInt(e.target.value) || 0)}
+                                        onChange={e => handleScoreChange(sub.id, ans.id, e.target.value === '' ? '' : parseInt(e.target.value) || 0)}
                                         className="w-full p-2 text-lg font-bold text-center border border-slate-200 rounded-lg outline-none focus:ring-2 focus:ring-[#aa3bff] disabled:bg-slate-100"
                                       />
                                     </div>
@@ -382,11 +374,6 @@ export const GradingPage = () => {
                                       />
                                     </div>
                                   </div>
-                                  ) : (
-                                    <div className="border-t border-slate-100 pt-3 text-xs text-slate-400 italic">
-                                      Pilihan Ganda — dinilai otomatis saat finalisasi.
-                                    </div>
-                                  )}
                                 </div>
                               );
                             })

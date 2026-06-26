@@ -1,8 +1,7 @@
 import { AuthService } from '../services/auth.js';
 import { db, rtdb } from '../services/firebase.js';
 import {
-    collection, query, where, orderBy,
-    getDocs, Timestamp, onSnapshot
+    collection, query, where, getDocs, Timestamp
 } from 'firebase/firestore';
 import { ref as dbRef, onChildAdded, off } from 'firebase/database';
 
@@ -39,7 +38,6 @@ function formatWaktu(startDate, durasiMenit) {
 }
 
 let _rtdbListener = null;
-let _unsubFirestore = null;
 
 export async function render() {
     const profile = AuthService.getProfile();
@@ -52,30 +50,83 @@ export async function render() {
     container.className = 'screen';
     container.style.paddingBottom = '70px'; // space for bottom nav
     container.innerHTML = `
-        <header style="background: #1A237E; color: white; padding: 16px; margin: -16px -16px 16px;">
-            <h2 style="margin: 0; font-size: 18px;">Dashboard Ujian</h2>
-            <p style="margin: 4px 0 0; font-size: 13px; opacity: 0.8;">Selamat datang, ${profile.displayName}</p>
+        <!-- Header Gradasi Bulat -->
+        <header class="app-header" style="background: linear-gradient(135deg, #090722, #ee9108); color: white; padding: 24px 20px 48px !important; margin: -16px -16px -40px; border-bottom: none !important; border-radius: 0 0 30px 30px; position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);">
+            <!-- Diagonal Background Pills inside Header -->
+            <div class="diagonal-pill" style="width: 250px; height: 35px; top: -10px; left: -50px; opacity: 0.08;"></div>
+            <div class="diagonal-pill" style="width: 300px; height: 45px; top: 80px; right: -50px; opacity: 0.08;"></div>
+            <div class="diagonal-pill" style="width: 150px; height: 25px; top: 140px; left: 20px; opacity: 0.08;"></div>
+
+            <div style="display:flex; align-items:center; width:100%; justify-content:space-between; z-index:2; position:relative;">
+                <div style="display:flex; align-items:center; gap:12px;">
+                    <div style="width:50px; height:50px; border-radius:50%; border:2px solid white; background:white; display:flex; align-items:center; justify-content:center; overflow:hidden;">
+                        <img src="/logo_final.png" alt="Logo Campus" style="width:100%; height:100%; object-fit:contain;">
+                    </div>
+                    <div>
+                        <h2 style="margin:0; font-size:16.5px; font-weight:700; color:white; text-transform:none; letter-spacing: -0.3px;">Hi, ${profile.displayName || 'Mahasiswa'}</h2>
+                        <p style="margin:2px 0 0; font-size:11.5px; opacity:0.8; color:white;">Temukan Jadwal Ujian Anda</p>
+                    </div>
+                </div>
+                <button id="notif-btn" style="background:rgba(255,255,255,0.15); border:none; width:38px; height:38px; border-radius:50%; display:flex; align-items:center; justify-content:center; color:white; font-size:18px; cursor:pointer; -webkit-tap-highlight-color: transparent;">🔔</button>
+            </div>
         </header>
 
-        <h3 style="margin-bottom: 12px;">Ujian Hari Ini</h3>
-        <div id="exam-list"><div style="text-align:center;padding:40px 0;color:#888;"><div class="spinner" style="margin:0 auto 12px;"></div> Memuat ujian...</div></div>
+        <!-- Stats Card -->
+        <div class="card" style="margin: 0 4px 16px; padding: 16px; border-radius:16px; box-shadow:0 8px 24px rgba(0,0,0,0.06); border:none; z-index:5; position:relative;">
+            <div style="display:flex; justify-content:center; gap:6px; align-items:center; font-weight:700; font-size:13px; color:#1E293B; margin-bottom:14px;">
+                <span>⭐</span>
+                <span>Ayo Kejar Prestasimu!</span>
+                <span>🎓</span>
+            </div>
+            <div style="display:flex; justify-content:space-around; text-align:center;">
+                <div>
+                    <div style="font-size:10.5px; color:#64748b; font-weight:600; margin-bottom:4px; text-transform:uppercase; letter-spacing:0.5px;">Berlangsung</div>
+                    <div id="stat-active" style="font-size:20px; font-weight:bold; color:#22c55e;">0</div>
+                </div>
+                <div style="width:1px; height:32px; background:#e2e8f0; align-self:center;"></div>
+                <div>
+                    <div style="font-size:10.5px; color:#64748b; font-weight:600; margin-bottom:4px; text-transform:uppercase; letter-spacing:0.5px;">Menunggu</div>
+                    <div id="stat-upcoming" style="font-size:20px; font-weight:bold; color:#f59e0b;">0</div>
+                </div>
+                <div style="width:1px; height:32px; background:#e2e8f0; align-self:center;"></div>
+                <div>
+                    <div style="font-size:10.5px; color:#64748b; font-weight:600; margin-bottom:4px; text-transform:uppercase; letter-spacing:0.5px;">Selesai</div>
+                    <div id="stat-completed" style="font-size:20px; font-weight:bold; color:#3b82f6;">0</div>
+                </div>
+            </div>
+        </div>
 
-        <div id="late-code-dialog" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:100; display:none; align-items:center; justify-content:center;">
-            <div style="background:white; border-radius:16px; padding:24px; width:90%; max-width:360px; text-align:center;">
-                <div style="font-size:48px; margin-bottom:12px;">&#128274;</div>
-                <h3 style="margin-bottom:8px;">Akses Terlambat</h3>
-                <p style="font-size:13px; color:#666; margin-bottom:16px;">Waktu toleransi masuk sudah habis.<br>Minta kode 6 digit dari pengawas.</p>
+        <!-- Filter Chips -->
+        <div class="filter-chips-container" style="display:flex; gap:8px; overflow-x:auto; margin: 0 4px 16px; padding:4px 0; -webkit-overflow-scrolling:touch;">
+            <button class="filter-chip active" data-filter="Semua">Semua</button>
+            <button class="filter-chip" data-filter="Hari Ini">Hari Ini</button>
+            <button class="filter-chip" data-filter="Mendatang">Mendatang</button>
+            <button class="filter-chip" data-filter="Selesai">Selesai</button>
+        </div>
+
+        <h3 style="margin: 0 4px 12px; font-size:14px; font-weight:700; color:#1e293b; text-transform:uppercase; letter-spacing:0.5px;">Daftar Ujian</h3>
+        <div id="exam-list" style="padding: 0 4px;">
+            <div style="text-align:center;padding:40px 0;color:#888;"><div class="spinner" style="margin:0 auto 12px;"></div> Memuat ujian...</div>
+        </div>
+
+        <!-- Late access dialog -->
+        <div id="late-code-dialog" style="display:none; position:fixed; inset:0; background:rgba(9,7,34,0.65); backdrop-filter:blur(6px); z-index:1000; align-items:center; justify-content:center; padding:20px;">
+            <div class="dialog-card" style="width:100%; max-width:360px; text-align:center;">
+                <div style="font-size:48px; margin-bottom:12px;"></div>
+                <h3 style="margin-bottom:8px; color:var(--primary-color); font-size:18px;">Akses Terlambat</h3>
+                <p style="font-size:13px; color:#64748b; margin-bottom:16px; line-height:1.5;">Waktu toleransi masuk sudah habis.<br>Minta kode 6 digit dari pengawas ujian.</p>
                 <input id="late-code-input" type="number" maxlength="6"
-                    style="width:100%; padding:12px; font-size:28px; text-align:center; letter-spacing:10px; border:2px solid #ddd; border-radius:8px; outline:none; margin-bottom:12px;"
+                    style="width:100%; padding:12px; font-size:26px; text-align:center; letter-spacing:8px; border:2px solid #cbd5e1; border-radius:12px; outline:none; margin-bottom:16px; font-weight:bold; color:var(--primary-color);"
                     placeholder="000000">
-                <p id="late-code-error" style="color:red; font-size:13px; margin-bottom:12px; display:none;"></p>
-                <button id="late-code-verify" class="btn btn-primary" style="margin-bottom:8px;">Verifikasi</button>
-                <button id="late-code-cancel" class="btn btn-secondary">Batal</button>
+                <p id="late-code-error" style="color:var(--error-color); font-size:13px; margin-bottom:12px; display:none; font-weight:500;"></p>
+                <button id="late-code-verify" class="btn btn-primary" style="margin-bottom:10px;">Verifikasi</button>
+                <button id="late-code-cancel" class="btn btn-secondary" style="text-transform:none;">Batal</button>
             </div>
         </div>
     `;
 
     const examList = container.querySelector('#exam-list');
+    const notifBtn = container.querySelector('#notif-btn');
     const lateDialog = container.querySelector('#late-code-dialog');
     const lateInput = container.querySelector('#late-code-input');
     const lateError = container.querySelector('#late-code-error');
@@ -83,6 +134,14 @@ export async function render() {
     const lateCancelBtn = container.querySelector('#late-code-cancel');
 
     let _pendingExamParams = null;
+    let _allExams = [];
+    let _finishedSessionIds = new Set();
+    let _activeFilter = 'Semua';
+
+    // Bell notification navigates to /notifications
+    notifBtn.addEventListener('click', () => {
+        window.appRouter.navigate('/notifications');
+    });
 
     // ── Late code dialog ──
     lateCancelBtn.addEventListener('click', () => {
@@ -126,6 +185,165 @@ export async function render() {
         lateVerifyBtn.textContent = 'Verifikasi';
     });
 
+    // Render list based on the active filter
+    const renderFilteredList = () => {
+        const now = new Date();
+        
+        const displayList = _allExams.filter(exam => {
+            const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
+            const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
+            const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime;
+
+            if (_activeFilter === 'Semua') {
+                return true;
+            } else if (_activeFilter === 'Hari Ini') {
+                return !isCompleted;
+            } else if (_activeFilter === 'Mendatang') {
+                return now < new Date(startTime.getTime() - TOLERANSI_MENIT * 60000) && !isCompleted;
+            } else if (_activeFilter === 'Selesai') {
+                return isCompleted;
+            }
+            return true;
+        });
+
+        // Sort: Active (1) -> Upcoming (2) -> Completed (3)
+        displayList.sort((a, b) => {
+            const getPriority = (exam) => {
+                const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
+                const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
+                if (_finishedSessionIds.has(exam.id) || now >= endTime) return 3;
+                if (now >= new Date(startTime.getTime() - TOLERANSI_MENIT * 60000)) return 1;
+                return 2;
+            };
+
+            const pA = getPriority(a);
+            const pB = getPriority(b);
+            if (pA !== pB) return pA - pB;
+
+            const timeA = a.start_time?.toDate ? a.start_time.toDate().getTime() : 0;
+            const timeB = b.start_time?.toDate ? b.start_time.toDate().getTime() : 0;
+            return timeA - timeB;
+        });
+
+        if (displayList.length === 0) {
+            examList.innerHTML = `
+                <div style="text-align:center; padding:40px 16px; color:#888; background:white; border-radius:16px;">
+                    <div style="font-size:44px; margin-bottom:8px;">📅</div>
+                    <p style="font-size:13.5px; font-weight:500;">Tidak ada jadwal ujian untuk kategori ini.</p>
+                </div>
+            `;
+            return;
+        }
+
+        examList.innerHTML = '';
+        displayList.forEach(exam => {
+            const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
+            const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
+            const toleranceEnd = new Date(startTime.getTime() + TOLERANSI_MENIT * 60000);
+            
+            const canStart = exam.status === 'active' && now >= startTime && now < endTime;
+            const isLate = canStart && now > toleranceEnd;
+            const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime;
+
+            let btnText = 'Mulai Ujian';
+            let btnClass = 'btn-primary';
+            let btnDisabled = false;
+            let btnBgOverride = '';
+
+            if (isCompleted) {
+                btnText = 'Sudah Selesai';
+                btnDisabled = true;
+                btnClass = 'btn-secondary';
+                btnBgOverride = 'background: #cbd5e1 !important; color: #94a3b8 !important; border-color: #cbd5e1 !important;';
+            } else if (!canStart) {
+                btnText = 'Belum Dimulai';
+                btnDisabled = true;
+                btnClass = 'btn-secondary';
+                btnBgOverride = 'background: #cbd5e1 !important; color: #94a3b8 !important; border-color: #cbd5e1 !important;';
+            } else if (isLate) {
+                btnText = 'Masuk (Terlambat)';
+                btnBgOverride = 'background: linear-gradient(135deg, #e65100, #ff8f00) !important; box-shadow: 0 4px 12px rgba(230,81,0,0.25);';
+            }
+
+            let statusBadge = '';
+            if (isCompleted) {
+                statusBadge = '<span style="background:#f1f5f9; color:#64748b; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Selesai</span>';
+            } else if (canStart) {
+                statusBadge = '<span style="background:#e8f5e9; color:#10b981; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Berlangsung</span>';
+            } else {
+                statusBadge = '<span style="background:#fef3c7; color:#d97706; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Scheduled</span>';
+            }
+
+            const tingkat = exam.tingkat || buildTingkat(exam.semester);
+            const prodi = exam.jurusan || exam.prodi || '-';
+            const sifat = exam.sifat_ujian || 'Tutup Buku';
+            const dosen = exam.lecturer_name || '-';
+            const sks = exam.sks || '-';
+            const kelas = Array.isArray(exam.kelas) ? exam.kelas.join(', ') : (exam.kelas || '-');
+
+            const card = document.createElement('div');
+            card.className = 'card';
+            card.style.cssText = 'margin-bottom:14px; padding:16px; border-radius:16px; border:1px solid rgba(226, 232, 240, 0.8); box-shadow:0 4px 12px rgba(0,0,0,0.03);';
+            card.innerHTML = `
+                <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:12px; gap: 8px;">
+                    <div style="flex:1;">
+                        <h3 style="margin:0 0 3px; font-size:15px; font-weight:700; color:#1e293b; line-height:1.4;">${exam.course_name || exam.title}</h3>
+                        <p style="margin:0; font-size:11.5px; color:#64748b; font-weight:500;">${exam.course_code || ''}</p>
+                    </div>
+                    ${statusBadge}
+                </div>
+                <div style="background:#f8fafc; border-radius:12px; padding:12px; margin-bottom:14px; font-size:12.5px; border:1px solid #f1f5f9;">
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:10px 8px; line-height:1.4; color:var(--text-primary);">
+                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Prog. Studi/Kelas</span><strong>${prodi} / ${kelas}</strong></div>
+                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Tingkat/Semester</span><strong>${tingkat}</strong></div>
+                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Hari/Tanggal</span><strong>${formatHari(startTime)}</strong></div>
+                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Waktu/SKS</span><strong>${formatWaktu(startTime, exam.duration_minutes)} / ${sks} SKS</strong></div>
+                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Sifat Ujian</span><strong>${sifat}</strong></div>
+                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Dosen</span><strong>${dosen}</strong></div>
+                    </div>
+                </div>
+                <button class="btn start-exam-btn ${btnClass}"
+                    data-exam-id="${exam.id}"
+                    data-is-late="${isLate}"
+                    style="${btnBgOverride}"
+                    ${btnDisabled ? 'disabled' : ''}>
+                    ${btnText}
+                </button>
+            `;
+
+            const startBtn = card.querySelector('.start-exam-btn');
+            startBtn.addEventListener('click', () => {
+                const params = {
+                    examId: exam.id,
+                    name: exam.course_name || exam.title,
+                    duration: exam.duration_minutes,
+                    courseId: exam.course_id || '',
+                    courseName: exam.course_name || exam.title,
+                    totalQuestions: exam.totalQuestions || 0,
+                    sks: String(exam.sks || '-'),
+                    semester: String(exam.semester || '-'),
+                    prodi: prodi,
+                    tingkat: tingkat,
+                    startTime: startTime.toISOString(),
+                    sifatUjian: sifat,
+                    dosenName: dosen,
+                    kelas: kelas,
+                };
+
+                if (isLate) {
+                    _pendingExamParams = params;
+                    lateInput.value = '';
+                    lateError.style.display = 'none';
+                    lateDialog.style.display = 'flex';
+                } else {
+                    window.appRouter.navigate('/pre-exam', params);
+                }
+            });
+
+            examList.appendChild(card);
+        });
+    };
+
     // ── Load exams from Firestore ──
     const loadExams = async () => {
         try {
@@ -145,13 +363,12 @@ export async function render() {
             const studentKelas = (profile.className || '').trim().toUpperCase();
             const isS2 = studentJurusan.includes('magister') || studentJurusan.includes('pasca') || studentJurusan === 'magister manajemen';
 
-            let exams = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(exam => {
+            // Filter exams based on student profile
+            _allExams = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(exam => {
                 const status = exam.status || '';
-                // Hanya tampil ke mahasiswa saat active
-                // completed/ended tidak ditampilkan (lihat di riwayat)
-                if (status !== 'active') return false;
+                if (status !== 'active' && status !== 'scheduled') return false;
 
-                // Filter jurusan
+                // Filter prodi/jurusan
                 const examJurusan = (exam.jurusan || exam.prodi || '').toLowerCase().trim();
                 if (examJurusan && studentJurusan && examJurusan !== studentJurusan) return false;
 
@@ -172,143 +389,73 @@ export async function render() {
                 return true;
             });
 
-            if (exams.length === 0) {
-                examList.innerHTML = `<div style="text-align:center; padding:40px 16px; color:#888;">
-                    <div style="font-size:48px; margin-bottom:12px;">&#128197;</div>
-                    <p>Tidak ada ujian untuk hari ini.</p>
-                </div>`;
-                return;
+            // Fetch finished session statuses
+            _finishedSessionIds.clear();
+            const { doc: fsDoc, getDoc: fsGetDoc } = await import('firebase/firestore');
+            
+            for (const exam of _allExams) {
+                const sessionId = `${exam.id}_${profile.nim}`;
+                try {
+                    const sessionSnap = await fsGetDoc(fsDoc(db, 'exam_sessions', sessionId));
+                    if (sessionSnap.exists()) {
+                        const st = sessionSnap.data().status || '';
+                        if (st === 'submitted' || st === 'completed' || st === 'kicked') {
+                            _finishedSessionIds.add(exam.id);
+                        }
+                    }
+                } catch(e) {
+                    console.warn('[Dashboard] Error checking session status for', exam.id, e);
+                }
             }
 
-            examList.innerHTML = '';
-            for (const exam of exams) {
+            // Calculate statistics
+            let berlangsung = 0;
+            let belum = 0;
+            let selesai = 0;
+
+            _allExams.forEach(exam => {
                 const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
                 const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
-                const toleranceEnd = new Date(startTime.getTime() + TOLERANSI_MENIT * 60000);
-                const now2 = new Date();
-
-                const canStart = exam.status === 'active' && now2 >= startTime && now2 < endTime;
-                const isLate = canStart && now2 > toleranceEnd;
-                let isCompleted = exam.status === 'completed' || exam.status === 'ended' || now2 >= endTime;
-
-                // ── Check if student has already completed this exam ──
-                if (!isCompleted) {
-                    try {
-                        const sessionQ = query(
-                            collection(db, 'exam_sessions'),
-                            where('examId', '==', exam.id),
-                            where('userId', '==', profile.nim)
-                        );
-                        const sessionSnap = await getDocs(sessionQ);
-                        for (let d of sessionSnap.docs) {
-                            const sData = d.data();
-                            if (sData.status === 'completed' || sData.status === 'submitted') {
-                                isCompleted = true;
-                                break;
-                            }
-                        }
-                    } catch (e) {
-                        console.error('Failed to check student session:', e);
-                    }
-                }
-
-                const tingkat = exam.tingkat || buildTingkat(exam.semester);
-                const jurusan = exam.jurusan || exam.prodi || '-';
-                const sifat = exam.sifat_ujian || 'Tutup Buku';
-                const dosen = exam.lecturer_name || '-';
-                const sks = exam.sks || '-';
-                const kelas = Array.isArray(exam.kelas) ? exam.kelas.join(', ') : (exam.kelas || '-');
-
-                let btnColor = '#1A237E';
-                let btnText = 'Mulai Ujian';
-                let btnDisabled = false;
+                const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime;
 
                 if (isCompleted) {
-                    btnColor = '#9e9e9e'; btnText = 'Sudah Selesai'; btnDisabled = true;
-                } else if (!canStart) {
-                    btnColor = '#9e9e9e'; btnText = 'Belum Dimulai'; btnDisabled = true;
-                } else if (isLate) {
-                    btnColor = '#e65100'; btnText = 'Masuk (Terlambat)';
+                    selesai++;
+                } else if (now >= new Date(startTime.getTime() - TOLERANSI_MENIT * 60000)) {
+                    berlangsung++;
+                } else {
+                    belum++;
                 }
-
-                let statusBadge = '';
-                if (isCompleted) statusBadge = '<span style="background:#f5f5f5;color:#616161;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:bold;">SELESAI</span>';
-                else if (exam.status === 'active') statusBadge = '<span style="background:#e8f5e9;color:#2e7d32;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:bold;">BERLANGSUNG</span>';
-                else if (exam.status === 'scheduled') statusBadge = '<span style="background:#e3f2fd;color:#1565c0;padding:3px 10px;border-radius:12px;font-size:11px;font-weight:bold;">TERJADWAL</span>';
-
-                const card = document.createElement('div');
-                card.className = 'card';
-                card.style.marginBottom = '16px';
-                card.innerHTML = `
-                    <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:10px;">
-                        <div style="flex:1;">
-                            <h3 style="margin:0 0 4px; font-size:16px;">${exam.course_name || exam.title}</h3>
-                            <p style="margin:0; font-size:12px; color:#666;">${exam.course_code || ''}</p>
-                        </div>
-                        ${statusBadge}
-                    </div>
-                    <div style="background:#f8f9ff; border-radius:8px; padding:12px; margin-bottom:12px; font-size:13px;">
-                        <div style="display:grid; grid-template-columns:1fr 1fr; gap:6px;">
-                            <div><span style="color:#888;">Prog. Studi/Kelas</span><br><strong>${jurusan} / ${kelas}</strong></div>
-                            <div><span style="color:#888;">Tingkat/Semester</span><br><strong>${tingkat}</strong></div>
-                            <div><span style="color:#888;">Hari/Tanggal</span><br><strong>${formatHari(startTime)}</strong></div>
-                            <div><span style="color:#888;">Waktu/SKS</span><br><strong>${formatWaktu(startTime, exam.duration_minutes)} / ${sks} SKS</strong></div>
-                            <div><span style="color:#888;">Sifat Ujian</span><br><strong>${sifat}</strong></div>
-                            <div><span style="color:#888;">Dosen</span><br><strong>${dosen}</strong></div>
-                        </div>
-                    </div>
-                    <button class="btn start-exam-btn"
-                        data-exam-id="${exam.id}"
-                        data-is-late="${isLate}"
-                        style="background:${btnColor}; color:white; border:none;"
-                        ${btnDisabled ? 'disabled' : ''}>
-                        ${btnText}
-                    </button>
-                `;
-
-                const btn = card.querySelector('.start-exam-btn');
-                btn.addEventListener('click', () => {
-                    const params = {
-                        examId: exam.id,
-                        name: exam.course_name || exam.title,
-                        duration: exam.duration_minutes,
-                        courseId: exam.course_id || '',
-                        courseName: exam.course_name || exam.title,
-                        totalQuestions: exam.totalQuestions || 0,
-                        sks: String(exam.sks || '-'),
-                        semester: String(exam.semester || '-'),
-                        prodi: exam.jurusan || exam.prodi || '-',
-                        tingkat: tingkat,
-                        startTime: startTime.toISOString(),
-                        sifatUjian: sifat,
-                        dosenName: dosen,
-                        kelas: kelas,
-                    };
-
-                    if (isLate) {
-                        _pendingExamParams = params;
-                        lateInput.value = '';
-                        lateError.style.display = 'none';
-                        lateDialog.style.display = 'flex';
-                    } else {
-                        window.appRouter.navigate('/pre-exam', params);
-                    }
-                });
-
-                examList.appendChild(card);
             });
+
+            // Update statistics in UI
+            container.querySelector('#stat-active').textContent = berlangsung;
+            container.querySelector('#stat-upcoming').textContent = belum;
+            container.querySelector('#stat-completed').textContent = selesai;
+
+            // Render active list
+            renderFilteredList();
+
         } catch(e) {
             console.error(e);
-            examList.innerHTML = `<div style="color:red; padding:16px;">Gagal memuat ujian: ${e.message}</div>`;
+            examList.innerHTML = `<div style="color:red; padding:16px; text-align:center; font-weight:500;">Gagal memuat ujian: ${e.message}</div>`;
         }
     };
+
+    // Setup chip filtering event listeners (Instant, flicker-free!)
+    const chips = container.querySelectorAll('.filter-chip');
+    chips.forEach(chip => {
+        chip.addEventListener('click', () => {
+            chips.forEach(c => c.classList.remove('active'));
+            chip.classList.add('active');
+            _activeFilter = chip.getAttribute('data-filter');
+            renderFilteredList();
+        });
+    });
 
     await loadExams();
 
     // ── Listen RTDB untuk notifikasi ujian dimulai ──
-    const nim = profile.nim;
     const notifRef = dbRef(rtdb, 'notifications/exam_started');
-    const listenStart = Date.now();
     _rtdbListener = onChildAdded(notifRef, (snapshot) => {
         const data = snapshot.val();
         if (!data) return;
@@ -322,7 +469,7 @@ export async function render() {
 
         // Tampilkan banner notifikasi
         const banner = document.createElement('div');
-        banner.style.cssText = 'position:fixed;top:16px;left:16px;right:16px;background:#2e7d32;color:white;padding:14px 16px;border-radius:12px;z-index:200;font-size:14px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.3);';
+        banner.style.cssText = 'position:fixed;top:16px;left:16px;right:16px;background:#2e7d32;color:white;padding:14px 16px;border-radius:12px;z-index:200;font-size:14px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.3);animation: slideUpFade 0.3s;';
         banner.innerHTML = `&#128226; ${data.title || 'Sesi Ujian Dimulai!'}<br><span style="font-weight:normal;font-size:12px;">${data.body || 'Segera masuk ke ujian Anda.'}</span>`;
         document.body.appendChild(banner);
         setTimeout(() => { banner.remove(); loadExams(); }, 6000);
@@ -336,9 +483,5 @@ export function onUnmount() {
         const notifRef = dbRef(rtdb, 'notifications/exam_started');
         off(notifRef, 'child_added', _rtdbListener);
         _rtdbListener = null;
-    }
-    if (_unsubFirestore) {
-        _unsubFirestore();
-        _unsubFirestore = null;
     }
 }

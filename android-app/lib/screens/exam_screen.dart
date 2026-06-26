@@ -340,12 +340,56 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
     return '${m.toString().padLeft(2, '0')}:${s.toString().padLeft(2, '0')}';
   }
 
+  void _showFullScreenImage(String imageUrl) {
+    showDialog(
+      context: context,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: EdgeInsets.zero,
+        child: Stack(
+          alignment: Alignment.center,
+          fit: StackFit.expand,
+          children: [
+            InteractiveViewer(
+              panEnabled: true,
+              minScale: 1.0,
+              maxScale: 5.0,
+              child: Image.network(
+                imageUrl,
+                fit: BoxFit.contain,
+                loadingBuilder: (context, child, progress) {
+                  if (progress == null) return child;
+                  return const Center(child: CircularProgressIndicator(color: Colors.white));
+                },
+              ),
+            ),
+            Positioned(
+              top: 40,
+              right: 20,
+              child: Container(
+                decoration: const BoxDecoration(
+                  color: Colors.black54,
+                  shape: BoxShape.circle,
+                ),
+                child: IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white, size: 28),
+                  onPressed: () => Navigator.pop(context),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final examState = ref.watch(examNotifierProvider);
     final timerState = ref.watch(timerNotifierProvider);
     final violationState = ref.watch(violationNotifierProvider);
     final isOffline = ref.watch(syncNotifierProvider);
+    final authState = ref.watch(authProvider);
 
     // Debug logging untuk state
     print('🖥️ [ExamScreen] build() - violationState: $violationState');
@@ -417,8 +461,19 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
     bool isBlur = violationState == ViolationLevel.blur;
 
     return WillPopScope(
-      onWillPop: () async => false, // Disable back button
-      child: Scaffold(
+      onWillPop: () async {
+        // Dismiss keyboard when back gesture / swipe occurs
+        FocusScope.of(context).unfocus();
+        return false; // Remain on exam screen
+      },
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          // Dismiss keyboard when tapping outside input fields
+          FocusScope.of(context).unfocus();
+        },
+        child: Scaffold(
+          backgroundColor: const Color(0xFFF8FAFC),
         body: Stack(
           children: [
             // 1. MAIN EXAM BODY
@@ -428,19 +483,54 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
                 // HEADER
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.shade900,
-                    boxShadow: [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                  decoration: const BoxDecoration(
+                    color: Color(0xFF090722),
+                    boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 4, offset: Offset(0, 2))],
                   ),
                   child: SafeArea(
                     bottom: false,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          widget.examData['courseName'] ?? widget.examData['name'] ?? 'Ujian',
-                          style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                        Expanded(
+                          child: Row(
+                            children: [
+                              if (widget.examData['courseCode']?.toString().isNotEmpty == true) ...[
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                                  decoration: BoxDecoration(
+                                    color: const Color(0xFFEE9108).withOpacity(0.12),
+                                    borderRadius: BorderRadius.circular(8),
+                                    border: Border.all(
+                                      color: const Color(0xFFEE9108).withOpacity(0.25),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    widget.examData['courseCode'].toString().toUpperCase(),
+                                    style: const TextStyle(
+                                      color: Color(0xFFEE9108),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                              ],
+                              Expanded(
+                                child: Text(
+                                  widget.examData['courseName'] ?? widget.examData['name'] ?? 'Ujian',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 15,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
+                        const SizedBox(width: 12),
                         Row(
                           children: [
                             IconButton(
@@ -451,11 +541,15 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
                               tooltip: 'Buka Kalkulator',
                             ),
                             const SizedBox(width: 16),
-                            const Icon(Icons.timer, color: Colors.white, size: 18),
+                            const Icon(Icons.timer, color: Color(0xFFEE9108), size: 18),
                             const SizedBox(width: 4),
                             Text(
                               _formatTime(timerState),
-                              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                              style: const TextStyle(
+                                color: Color(0xFFEE9108),
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         )
@@ -476,78 +570,239 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
                           children: [
                             Text(
                               'Soal ${examState.currentIndex + 1} dari ${examState.questions.length}',
-                              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF475569),
+                              ),
                             ),
                             IconButton(
                               icon: Icon(
                                 examState.bookmarked.contains(currentQuestion.id)
                                     ? Icons.bookmark
                                     : Icons.bookmark_border,
-                                color: Colors.orange,
+                                color: const Color(0xFFEE9108),
                               ),
                               onPressed: () => ref.read(examNotifierProvider.notifier).toggleBookmark(currentQuestion.id),
                             )
                           ],
                         ),
-                        const SizedBox(height: 10),
+                        const SizedBox(height: 8),
                         // READ-ONLY, NON-SELECTABLE TEXT
                         Expanded(
-                          flex: 1,
-                          child: SingleChildScrollView(
+                          flex: 3,
+                          child: Container(
+                            width: double.infinity,
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: const Color(0xFFE2E8F0)),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withOpacity(0.01),
+                                  blurRadius: 6,
+                                  offset: const Offset(0, 3),
+                                ),
+                              ],
+                            ),
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                SelectableText(
-                                  currentQuestion.text,
-                                  style: const TextStyle(fontSize: 18, height: 1.5),
-                                  toolbarOptions: const ToolbarOptions(copy: false, selectAll: false),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                                  decoration: const BoxDecoration(
+                                    color: Color(0xFF090722),
+                                    borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                                  ),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                    children: [
+                                      Text(
+                                        'PERTANYAAN SOAL ${examState.currentIndex + 1}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.bold,
+                                          fontSize: 12,
+                                          letterSpacing: 0.5,
+                                        ),
+                                      ),
+                                      Text(
+                                        '${currentQuestion.maxScore} Poin',
+                                        style: const TextStyle(
+                                          color: Color(0xFFEE9108),
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
-                                if (currentQuestion.imageUrl != null && currentQuestion.imageUrl!.isNotEmpty) ...[
-                                  const SizedBox(height: 12),
-                                  ClipRRect(
-                                    borderRadius: BorderRadius.circular(8),
-                                    child: Image.network(
-                                      currentQuestion.imageUrl!,
-                                      loadingBuilder: (context, child, loadingProgress) {
-                                        if (loadingProgress == null) return child;
-                                        return const Center(child: CircularProgressIndicator());
-                                      },
-                                      errorBuilder: (context, error, stackTrace) {
-                                        return const Row(
-                                          children: [
-                                            Icon(Icons.broken_image, color: Colors.red),
-                                            SizedBox(width: 8),
-                                            Text('Gagal memuat gambar soal', style: TextStyle(color: Colors.red)),
-                                          ],
-                                        );
-                                      },
+                                Expanded(
+                                  child: SingleChildScrollView(
+                                    padding: const EdgeInsets.all(16.0),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        SelectableText(
+                                          currentQuestion.text,
+                                          style: const TextStyle(
+                                            fontSize: 16,
+                                            height: 1.6,
+                                            color: Color(0xFF1E293B),
+                                          ),
+                                          toolbarOptions: const ToolbarOptions(copy: false, selectAll: false),
+                                        ),
+                                        if (currentQuestion.imageUrl != null && currentQuestion.imageUrl!.isNotEmpty) ...[
+                                          const SizedBox(height: 16),
+                                          GestureDetector(
+                                            onTap: () => _showFullScreenImage(currentQuestion.imageUrl!),
+                                            child: Stack(
+                                              alignment: Alignment.bottomRight,
+                                              children: [
+                                                ClipRRect(
+                                                  borderRadius: BorderRadius.circular(12),
+                                                  child: Image.network(
+                                                    currentQuestion.imageUrl!,
+                                                    loadingBuilder: (context, child, loadingProgress) {
+                                                      if (loadingProgress == null) return child;
+                                                      return const Center(child: CircularProgressIndicator());
+                                                    },
+                                                    errorBuilder: (context, error, stackTrace) {
+                                                      return const Row(
+                                                        children: [
+                                                          Icon(Icons.broken_image, color: Colors.red),
+                                                          SizedBox(width: 8),
+                                                          Text('Gagal memuat gambar soal', style: TextStyle(color: Colors.red)),
+                                                        ],
+                                                      );
+                                                    },
+                                                  ),
+                                                ),
+                                                Container(
+                                                  margin: const EdgeInsets.all(8),
+                                                  padding: const EdgeInsets.all(6),
+                                                  decoration: const BoxDecoration(
+                                                    color: Colors.black54,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                  child: const Icon(Icons.zoom_out_map, color: Colors.white, size: 16),
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
+                                      ],
                                     ),
                                   ),
-                                ],
+                                ),
                               ],
                             ),
                           ),
                         ),
-                        const Divider(),
+                        const SizedBox(height: 16),
                         // ANSWER FIELD
                         Expanded(
                           flex: 2,
                           child: currentQuestion.isEssay
-                              ? TextField(
-                                  controller: _answerController,
-                                  maxLines: null,
-                                  expands: true,
-                                  readOnly: isKill, // Kunci permanen saat pelanggaran 3
-                                  textAlignVertical: TextAlignVertical.top,
-                                  decoration: InputDecoration(
-                                    hintText: 'Ketik jawaban Anda di sini...',
-                                    border: const OutlineInputBorder(),
-                                    fillColor: isKill ? Colors.grey.shade200 : Colors.white,
-                                    filled: true,
+                              ? Container(
+                                  decoration: BoxDecoration(
+                                    color: Colors.white,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: const Color(0xFFE2E8F0)),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Colors.black.withOpacity(0.01),
+                                        blurRadius: 6,
+                                        offset: const Offset(0, 3),
+                                      ),
+                                    ],
                                   ),
-                                  onChanged: (val) => _onAnswerChanged(val, currentQuestion.id),
-                                  enableInteractiveSelection: false, // Disable paste menu
-                                  keyboardType: TextInputType.multiline,
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                                        decoration: const BoxDecoration(
+                                          color: Color(0xFFF8FAFC),
+                                          borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            const Text(
+                                              'JAWABAN ANDA',
+                                              style: TextStyle(
+                                                color: Color(0xFF475569),
+                                                fontWeight: FontWeight.bold,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            Row(
+                                              children: [
+                                                // Tutup Keyboard Button
+                                                TextButton.icon(
+                                                  style: TextButton.styleFrom(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 0),
+                                                    minimumSize: Size.zero,
+                                                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                                                  ),
+                                                  onPressed: () {
+                                                    FocusScope.of(context).unfocus();
+                                                  },
+                                                  icon: const Icon(Icons.keyboard_hide, size: 14, color: Color(0xFF090722)),
+                                                  label: const Text(
+                                                    'Tutup Keyboard',
+                                                    style: TextStyle(
+                                                      color: Color(0xFF090722),
+                                                      fontSize: 11,
+                                                      fontWeight: FontWeight.bold,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 12),
+                                                Container(
+                                                  width: 6,
+                                                  height: 6,
+                                                  decoration: const BoxDecoration(
+                                                    color: Colors.green,
+                                                    shape: BoxShape.circle,
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 6),
+                                                const Text(
+                                                  'Auto-save aktif',
+                                                  style: TextStyle(
+                                                    color: Colors.green,
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.bold,
+                                                  ),
+                                                ),
+                                              ],
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Expanded(
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(16.0),
+                                          child: TextField(
+                                            controller: _answerController,
+                                            maxLines: null,
+                                            expands: true,
+                                            readOnly: isKill, // Kunci permanen saat pelanggaran 3
+                                            textAlignVertical: TextAlignVertical.top,
+                                            decoration: const InputDecoration.collapsed(
+                                              hintText: 'Ketik jawaban Anda di sini...',
+                                            ),
+                                            onChanged: (val) => _onAnswerChanged(val, currentQuestion.id),
+                                            enableInteractiveSelection: false, // Disable paste menu
+                                            keyboardType: TextInputType.multiline,
+                                            style: const TextStyle(fontSize: 15, color: Color(0xFF0F172A), height: 1.5),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 )
                               : ListView.builder(
                                   itemCount: currentQuestion.options?.length ?? 0,
@@ -558,26 +813,79 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
                                     final optionVal = parts.sublist(1).join(': ');
                                     
                                     final currentAnswer = examState.answers[currentQuestion.id] ?? '';
-                                    return Card(
-                                      margin: const EdgeInsets.only(bottom: 8),
-                                      color: currentAnswer == optionKey ? Colors.blue.shade50 : Colors.white,
-                                      elevation: currentAnswer == optionKey ? 2 : 1,
-                                      shape: RoundedRectangleBorder(
-                                        borderRadius: BorderRadius.circular(8),
-                                        side: BorderSide(
-                                          color: currentAnswer == optionKey ? Colors.blue.shade300 : Colors.grey.shade300,
+                                    final isSelected = currentAnswer == optionKey;
+                                    
+                                    return GestureDetector(
+                                      onTap: isKill ? null : () => _onAnswerChanged(optionKey, currentQuestion.id),
+                                      child: Container(
+                                        margin: const EdgeInsets.only(bottom: 12),
+                                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                                        decoration: BoxDecoration(
+                                          color: isSelected ? const Color(0xFFEE9108).withOpacity(0.06) : Colors.white,
+                                          borderRadius: BorderRadius.circular(12),
+                                          border: Border.all(
+                                            color: isSelected ? const Color(0xFFEE9108) : const Color(0xFFE2E8F0),
+                                            width: isSelected ? 1.8 : 1,
+                                          ),
+                                          boxShadow: isSelected
+                                              ? [
+                                                  BoxShadow(
+                                                    color: const Color(0xFFEE9108).withOpacity(0.1),
+                                                    blurRadius: 8,
+                                                    offset: const Offset(0, 4),
+                                                  )
+                                                ]
+                                              : [
+                                                  BoxShadow(
+                                                    color: Colors.black.withOpacity(0.01),
+                                                    blurRadius: 4,
+                                                    offset: const Offset(0, 2),
+                                                  )
+                                                ],
                                         ),
-                                      ),
-                                      child: RadioListTile<String>(
-                                        title: Text("${optionKey.toUpperCase()}. $optionVal", style: const TextStyle(fontSize: 16)),
-                                        value: optionKey,
-                                        groupValue: currentAnswer,
-                                        activeColor: Colors.blue.shade900,
-                                        onChanged: isKill ? null : (val) {
-                                          if (val != null) {
-                                            _onAnswerChanged(val, currentQuestion.id);
-                                          }
-                                        },
+                                        child: Row(
+                                          children: [
+                                            Container(
+                                              width: 32,
+                                              height: 32,
+                                              decoration: BoxDecoration(
+                                                color: isSelected ? const Color(0xFFEE9108) : const Color(0xFFF1F5F9),
+                                                shape: BoxShape.circle,
+                                                border: Border.all(
+                                                  color: isSelected ? const Color(0xFFEE9108) : const Color(0xFFCBD5E1),
+                                                  width: 1.5,
+                                                ),
+                                              ),
+                                              child: Center(
+                                                child: Text(
+                                                  optionKey.toUpperCase(),
+                                                  style: TextStyle(
+                                                    color: isSelected ? Colors.white : const Color(0xFF475569),
+                                                    fontWeight: FontWeight.bold,
+                                                    fontSize: 14,
+                                                  ),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 16),
+                                            Expanded(
+                                              child: Text(
+                                                optionVal,
+                                                style: TextStyle(
+                                                  color: isSelected ? const Color(0xFF0F172A) : const Color(0xFF334155),
+                                                  fontSize: 15,
+                                                  fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+                                                ),
+                                              ),
+                                            ),
+                                            if (isSelected)
+                                              const Icon(
+                                                Icons.check_circle,
+                                                color: Color(0xFFEE9108),
+                                                size: 20,
+                                              ),
+                                          ],
+                                        ),
                                       ),
                                     );
                                   },
@@ -590,48 +898,112 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
 
                 // FOOTER
                 Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: const BoxDecoration(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  decoration: BoxDecoration(
                     color: Colors.white,
-                    border: Border(top: BorderSide(color: Colors.black12)),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(0.05),
+                        blurRadius: 10,
+                        offset: const Offset(0, -4),
+                      ),
+                    ],
                   ),
                   child: SafeArea(
                     top: false,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        ElevatedButton.icon(
-                          onPressed: examState.currentIndex > 0
-                              ? () => ref.read(examNotifierProvider.notifier).previousQuestion()
-                              : null,
-                          icon: const Icon(Icons.arrow_back),
-                          label: const Text('Prev'),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: examState.currentIndex > 0
+                                ? () {
+                                    FocusScope.of(context).unfocus();
+                                    ref.read(examNotifierProvider.notifier).previousQuestion();
+                                  }
+                                : null,
+                            style: OutlinedButton.styleFrom(
+                              side: BorderSide(
+                                color: examState.currentIndex > 0 ? const Color(0xFF090722) : const Color(0xFFE2E8F0),
+                              ),
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                            ),
+                            child: Text(
+                              'Prev',
+                              style: TextStyle(
+                                color: examState.currentIndex > 0 ? const Color(0xFF090722) : const Color(0xFF94A3B8),
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
                         ),
-                        ElevatedButton.icon(
-                          onPressed: () {
-                            showModalBottomSheet(
-                              context: context,
-                              builder: (_) => const QuestionNavPanel(),
-                            );
-                          },
-                          icon: const Icon(Icons.grid_view),
-                          label: const Text('Navigasi'),
-                        ),
-                        if (examState.currentIndex < examState.questions.length - 1)
-                          ElevatedButton.icon(
-                            onPressed: () => ref.read(examNotifierProvider.notifier).nextQuestion(),
-                            icon: const Icon(Icons.arrow_forward),
-                            label: const Text('Next'),
-                          )
-                        else
-                          ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: Colors.green, foregroundColor: Colors.white),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: ElevatedButton(
                             onPressed: () {
-                              context.push('/submit', extra: {'sessionId': widget.sessionId});
+                              showModalBottomSheet(
+                                context: context,
+                                backgroundColor: Colors.transparent,
+                                builder: (_) => const QuestionNavPanel(),
+                              );
                             },
-                            icon: const Icon(Icons.check),
-                            label: const Text('Selesai'),
-                          )
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: const Color(0xFF090722),
+                              foregroundColor: Colors.white,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              padding: const EdgeInsets.symmetric(vertical: 14),
+                              elevation: 0,
+                            ),
+                            child: const Text(
+                              'Navigasi',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: examState.currentIndex < examState.questions.length - 1
+                              ? ElevatedButton(
+                                  onPressed: () {
+                                    FocusScope.of(context).unfocus();
+                                    ref.read(examNotifierProvider.notifier).nextQuestion();
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFFEE9108),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    padding: const EdgeInsets.symmetric(vertical: 14),
+                                    elevation: 0,
+                                  ),
+                                  child: const Text(
+                                    'Next',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                )
+                              : ElevatedButton(
+                                  onPressed: () {
+                                    context.push('/submit', extra: {'sessionId': widget.sessionId});
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: const Color(0xFF22C55E),
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                                    padding: const EdgeInsets.symmetric(vertical: 14),
+                                    elevation: 0,
+                                  ),
+                                  child: const Text(
+                                    'Selesai',
+                                    style: TextStyle(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ),
+                        ),
                       ],
                     ),
                   ),
@@ -640,7 +1012,10 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
             ),
 
             // 2. WATERMARK OVERLAY
-            const WatermarkOverlay(nama: 'MAHASISWA UJIAN', nim: '1234567890'),
+            WatermarkOverlay(
+              nama: authState.displayName ?? 'MAHASISWA UJIAN', 
+              nim: authState.userId ?? '-'
+            ),
 
             // 3. CALCULATOR OVERLAY
             if (_showCalculator && !isKill && !isBlur)
@@ -670,6 +1045,7 @@ class _ExamScreenState extends ConsumerState<ExamScreen> with WidgetsBindingObse
           ],
         ),
       ),
-    );
-  }
+    ),
+  );
+}
 }

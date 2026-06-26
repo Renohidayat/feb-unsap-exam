@@ -54,7 +54,7 @@ export const AudioNotifier = ({ violations }: { violations: ViolationLog[] }) =>
         }
       }
       
-      document.title = `(${violations.length}) FEB UNSAP - Live Monitor`;
+      document.title = `(${violations.length}) SIPENA UNSAP - Live Monitor`;
     }
     
     prevCount.current = violations.length;

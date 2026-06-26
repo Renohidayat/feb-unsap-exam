@@ -60,7 +60,7 @@ export const ImportDataPage = () => {
     const errors: string[] = [];
 
     for (const row of data) {
-      const nip = row.nip?.toString().trim();
+      const nip = (row.nuptk || row.nip)?.toString().trim();
       const nama = row.nama?.toString().trim();
       const email = row.email?.toString().trim();
       const jurusan = row.jurusan?.toString().trim();
@@ -422,7 +422,7 @@ export const ImportDataPage = () => {
           <div className="bg-slate-50 p-4 rounded-lg border border-slate-200">
             <h3 className="font-semibold text-slate-800 mb-2">Format CSV yang dibutuhkan:</h3>
             <div className="text-sm text-slate-600 font-mono bg-white p-2 border border-slate-200 rounded">
-              {activeTab === 'dosen' && "nip,nama,email,jurusan"}
+              {activeTab === 'dosen' && "nuptk,nama,email,jurusan"}
               {activeTab === 'mahasiswa' && "nim,nama,kelas,jurusan,semester,tanggal_lahir"}
               {activeTab === 'matakuliah' && "kode,nama,sks,semester,jurusan,kelas,dosen_pengampu"}
             </div>

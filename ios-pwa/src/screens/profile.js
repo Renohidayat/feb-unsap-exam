@@ -1,6 +1,6 @@
 import { AuthService } from '../services/auth.js';
 import { db } from '../services/firebase.js';
-import { collection, query, where, limit, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs } from 'firebase/firestore';
 
 function semesterToTingkat(semester) {
     const s = parseInt(semester) || 0;
@@ -18,77 +18,116 @@ export async function render() {
         return null;
     }
 
-    const initial = profile.displayName?.[0]?.toUpperCase() || 'M';
     const tingkat = semesterToTingkat(profile.semester);
 
     const container = document.createElement('div');
     container.className = 'screen';
     container.style.paddingBottom = '70px';
     container.innerHTML = `
-        <header style="background:#1A237E; color:white; padding:16px; margin:-16px -16px 16px;">
-            <h2 style="margin:0; font-size:18px;">Profil Mahasiswa</h2>
+        <!-- Header Gradasi Bulat -->
+        <header class="app-header" style="background: linear-gradient(135deg, #090722, #ee9108); color: white; padding: 24px 20px 28px !important; margin: -16px -16px 20px !important; border-bottom: none !important; border-radius: 0 0 30px 30px; position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);">
+            <!-- Diagonal Background Pills inside Header -->
+            <div class="diagonal-pill" style="width: 200px; height: 35px; top: -15px; left: -40px; opacity: 0.08;"></div>
+            <div class="diagonal-pill" style="width: 250px; height: 45px; top: 100px; right: -40px; opacity: 0.08;"></div>
+
+            <div style="z-index:2; position:relative; display:flex; align-items:center; gap:16px;">
+                <div style="width:66px; height:66px; border-radius:50%; border:2.5px solid white; background:white; display:flex; align-items:center; justify-content:center; overflow:hidden; flex-shrink:0;">
+                    <img src="/logo_final.png" alt="Logo" style="width:100%; height:100%; object-fit:contain;">
+                </div>
+                <div style="flex:1;">
+                    <h2 style="margin:0; font-size:18px; font-weight:800; color:white; text-transform:none; letter-spacing: -0.3px; line-height:1.3;">Hi, ${profile.displayName}</h2>
+                    <p style="margin:2px 0 6px; font-size:11.5px; opacity:0.6; color:white; font-weight:500;">NIM: ${profile.nim}</p>
+                    
+                    <div style="display:flex; gap:6px; align-items:center;">
+                        <span style="background:#10b981; color:white; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Aktif</span>
+                        <span style="background:rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.25); color:white; padding:2px 10px; border-radius:20px; font-size:10.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px;">${profile.jurusan || '-'} · Sem ${profile.semester}</span>
+                    </div>
+                </div>
+            </div>
+            
+            <div style="display:flex; gap:8px; margin-top:20px; position:relative; z-index:2;">
+                <div style="flex:1; background:rgba(255,255,255,0.12); backdrop-filter:blur(4px); border-radius:12px; padding:10px 14px; color:white; border:1px solid rgba(255,255,255,0.1);">
+                    <div id="quick-stat-exams" style="font-size:18px; font-weight:bold; line-height:1.2;">-</div>
+                    <div style="font-size:10.5px; opacity:0.7; font-weight:500;">Ujian Diikuti</div>
+                </div>
+                <div style="flex:1; background:rgba(255,255,255,0.12); backdrop-filter:blur(4px); border-radius:12px; padding:10px 14px; color:white; border:1px solid rgba(255,255,255,0.1);">
+                    <div id="quick-stat-passed" style="font-size:18px; font-weight:bold; line-height:1.2;">-</div>
+                    <div style="font-size:10.5px; opacity:0.7; font-weight:500;">Ujian Lulus</div>
+                </div>
+            </div>
         </header>
 
-        <!-- Avatar -->
-        <div style="text-align:center; margin-bottom:20px;">
-            <div style="width:80px; height:80px; background:#1A237E; border-radius:50%; display:inline-flex; align-items:center; justify-content:center; font-size:36px; font-weight:bold; color:white; margin-bottom:12px;">${initial}</div>
-            <h2 style="margin:0 0 4px; font-size:18px;">${profile.displayName}</h2>
-            <span style="background:#e8eaf6; color:#1A237E; padding:4px 14px; border-radius:20px; font-size:13px; font-weight:600;">NIM: ${profile.nim}</span>
-        </div>
-
         <!-- Informasi Akademik -->
-        <div style="margin-bottom:16px;">
+        <div style="margin: 0 4px 16px;">
             <div style="display:flex; align-items:center; gap:6px; margin-bottom:8px; padding:0 4px;">
-                <span style="font-size:14px;">&#127979;</span>
-                <span style="font-size:13px; font-weight:bold; color:#1A237E; letter-spacing:0.5px;">INFORMASI AKADEMIK</span>
+                <span style="font-size:14px;">🏫</span>
+                <span style="font-size:12px; font-weight:700; color:var(--primary-color); letter-spacing:0.5px; text-transform:uppercase;">Informasi Akademik</span>
             </div>
-            <div style="background:white; border-radius:12px; border:1px solid #e0e0e0; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.06);">
+            <div class="card" style="padding:0; margin-bottom:0; overflow:hidden;">
                 ${infoRow('Program Studi', profile.jurusan || '-')}
-                ${divider()}
-                ${infoRow('Semester', `Semester ${profile.semester || '-'}`)}
                 ${divider()}
                 ${infoRow('Tingkat', tingkat)}
                 ${divider()}
-                ${infoRow('Kelas', profile.className || '-')}
+                ${infoRow('Semester & Kelas', `Semester ${profile.semester || '-'} · Kelas ${profile.className || '-'}`)}
                 ${divider()}
                 ${infoRow('Angkatan', profile.angkatan || '-')}
-                ${divider()}
-                ${infoRow('Status', `<span style="color:${(profile.status||'aktif').toLowerCase()==='aktif'?'#2e7d32':'#c62828'}; font-weight:bold;">${profile.status || 'Aktif'}</span>`)}
             </div>
         </div>
 
         <!-- Informasi Akun -->
-        <div style="margin-bottom:24px;">
+        <div style="margin: 0 4px 20px;">
             <div style="display:flex; align-items:center; gap:6px; margin-bottom:8px; padding:0 4px;">
-                <span style="font-size:14px;">&#127981;</span>
-                <span style="font-size:13px; font-weight:bold; color:#1A237E; letter-spacing:0.5px;">INFORMASI AKUN</span>
+                <span style="font-size:14px;">👤</span>
+                <span style="font-size:12px; font-weight:700; color:var(--primary-color); letter-spacing:0.5px; text-transform:uppercase;">Informasi Akun</span>
             </div>
-            <div style="background:white; border-radius:12px; border:1px solid #e0e0e0; overflow:hidden; box-shadow:0 1px 4px rgba(0,0,0,0.06);">
-                ${infoRow('NIM', profile.nim)}
+            <div class="card" style="padding:0; margin-bottom:0; overflow:hidden;">
+                ${infoRow('Nama Lengkap', profile.displayName || '-')}
                 ${divider()}
-                ${infoRow('Tanggal Lahir', profile.tanggalLahir || '-')}
-                ${divider()}
-                ${infoRow('Email', profile.email || '-')}
+                ${infoRow('NIM / Tgl Lahir', `${profile.nim} · ${profile.tanggalLahir || '-'}`)}
             </div>
         </div>
 
         <!-- Logout -->
-        <button id="logout-btn" style="width:100%; padding:14px; border:2px solid #c62828; border-radius:12px; background:white; color:#c62828; font-size:15px; font-weight:bold; cursor:pointer;">&#x1F6AA; Keluar</button>
+        <div style="padding: 0 4px;">
+            <button id="logout-btn" style="width:100%; padding:14px; border:2px solid var(--error-color); border-radius:14px; background:white; color:var(--error-color); font-size:14.5px; font-weight:700; cursor:pointer; text-transform:uppercase; letter-spacing:0.5px; display:flex; align-items:center; justify-content:center; gap:8px; transition: background 0.2s;">
+                <span>🚪</span> Keluar Sesi Ujian
+            </button>
+        </div>
 
-        <p style="text-align:center; font-size:11px; color:#bbb; margin-top:20px;">FEB UNSAP Exam System v1.1.0</p>
+        <p style="text-align:center; font-size:11px; color:#94a3b8; margin-top:28px; font-weight:500;">SIPENA FEB Exam System v1.2.0</p>
     `;
 
     function infoRow(label, value) {
         return `<div style="display:flex; padding:13px 16px; font-size:13px; align-items:flex-start;">
-            <span style="width:130px; flex-shrink:0; color:#888;">${label}</span>
-            <span style="color:#555; margin:0 6px;">:</span>
-            <span style="flex:1; font-weight:600; color:#212121;">${value}</span>
+            <span style="width:130px; flex-shrink:0; color:#64748b; font-weight:500;">${label}</span>
+            <span style="color:#cbd5e1; margin:0 6px;">:</span>
+            <span style="flex:1; font-weight:600; color:#1e293b;">${value}</span>
         </div>`;
     }
 
     function divider() {
-        return '<div style="height:1px; background:#f5f5f5; margin:0 16px;"></div>';
+        return '<div style="height:1px; background:#f1f5f9; margin:0 16px;"></div>';
     }
+
+    // ── Fetch statistics from Firestore ──
+    const fetchExamsCount = async () => {
+        try {
+            const q = query(
+                collection(db, 'exam_sessions'),
+                where('userId', '==', profile.nim)
+            );
+            const snap = await getDocs(q);
+            const count = snap.docs.length;
+            container.querySelector('#quick-stat-exams').textContent = count;
+            container.querySelector('#quick-stat-passed').textContent = count > 0 ? count : '-';
+        } catch (e) {
+            console.warn('[Profile] Failed to fetch exam count:', e);
+            container.querySelector('#quick-stat-exams').textContent = '-';
+            container.querySelector('#quick-stat-passed').textContent = '-';
+        }
+    };
+
+    fetchExamsCount();
 
     const logoutBtn = container.querySelector('#logout-btn');
     logoutBtn.addEventListener('click', async () => {

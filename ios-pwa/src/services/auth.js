@@ -65,35 +65,27 @@ export class AuthService {
      */
     static async _loginFallback(nim, dob) {
         try {
-            const { collection, query, where, limit, getDocs } = await import('firebase/firestore');
+            const { doc, getDoc } = await import('firebase/firestore');
             const { db } = await import('./firebase.js');
             const { signInAnonymously: anonLogin } = await import('firebase/auth');
 
             function normalizeDate(dateStr) {
                 if (!dateStr) return '';
                 const cleaned = dateStr.trim().replace(/\s/g, '');
-                // yyyy-mm-dd atau yyyy/mm/dd atau yyyy.mm.dd
                 const ymd = cleaned.match(/^(\d{4})[-/.]( ?\d{1,2})[-/.](\d{1,2})$/);
                 if (ymd) return `${ymd[3].trim().padStart(2,'0')}/${ymd[2].trim().padStart(2,'0')}/${ymd[1]}`;
-                // dd-mm-yyyy atau dd/mm/yyyy
                 const dmy = cleaned.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
                 if (dmy) return `${dmy[1].padStart(2,'0')}/${dmy[2].padStart(2,'0')}/${dmy[3]}`;
                 return cleaned;
             }
 
-            const q = query(
-                collection(db, 'users'),
-                where('nim_nip', '==', nim),
-                where('role', '==', 'student'),
-                limit(1)
-            );
-            const snap = await getDocs(q);
+            const docRef = doc(db, 'users', nim);
+            const userDoc = await getDoc(docRef);
 
-            if (snap.empty) {
+            if (!userDoc.exists() || userDoc.data().role !== 'student') {
                 return { success: false, message: 'NIM tidak ditemukan. Pastikan NIM sudah terdaftar.' };
             }
 
-            const userDoc = snap.docs[0];
             const userData = userDoc.data();
 
             const storedDob = normalizeDate(userData.tanggal_lahir || userData.dob || '');

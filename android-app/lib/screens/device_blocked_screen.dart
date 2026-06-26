@@ -64,14 +64,14 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
         : widget.blockedReasons;
 
     return Scaffold(
-      // Latar belakang MERAH penuh sesuai spesifikasi
-      backgroundColor: const Color(0xFFCC0000),
+      // Latar belakang MERAH premium penuh
+      backgroundColor: const Color(0xFF991B1B),
       body: SafeArea(
         child: PopScope(
           // Nonaktifkan tombol back Android — TIDAK ADA navigasi keluar
           canPop: false,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 32),
+            padding: const EdgeInsets.symmetric(horizontal: 28),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
@@ -87,20 +87,20 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                     );
                   },
                   child: Container(
-                    width: 130,
-                    height: 130,
+                    width: 120,
+                    height: 120,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
-                      color: Colors.black.withValues(alpha: 0.2),
+                      color: Colors.black.withOpacity(0.2),
                       border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.4),
+                        color: Colors.white.withOpacity(0.4),
                         width: 3,
                       ),
                     ),
                     child: const Center(
                       child: Text(
                         '🚫',
-                        style: TextStyle(fontSize: 72),
+                        style: TextStyle(fontSize: 64),
                       ),
                     ),
                   ),
@@ -114,7 +114,7 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     color: Colors.white,
-                    fontSize: 26,
+                    fontSize: 22,
                     fontWeight: FontWeight.w900,
                     letterSpacing: 1.5,
                   ),
@@ -129,9 +129,9 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                     vertical: 6,
                   ),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.3),
+                    color: Colors.black.withOpacity(0.3),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                    border: Border.all(color: Colors.white.withOpacity(0.3)),
                   ),
                   child: const Text(
                     'Kode Error: E-INT02',
@@ -147,7 +147,7 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                 const SizedBox(height: 32),
 
                 // === Garis Pemisah ===
-                Divider(color: Colors.white.withValues(alpha: 0.3), thickness: 1),
+                Divider(color: Colors.white.withOpacity(0.2), thickness: 1),
 
                 const SizedBox(height: 20),
 
@@ -155,7 +155,7 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                 Text(
                   'Masalah yang terdeteksi:',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
+                    color: Colors.white.withOpacity(0.8),
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
@@ -168,15 +168,16 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                   width: double.infinity,
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.black.withOpacity(0.15),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withOpacity(0.1)),
                   ),
                   child: reasons.isEmpty
                       ? Text(
                           'Perangkat tidak memenuhi persyaratan keamanan ujian.',
                           style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.9),
-                            fontSize: 14,
+                            color: Colors.white.withOpacity(0.9),
+                            fontSize: 13,
                           ),
                           textAlign: TextAlign.center,
                         )
@@ -219,8 +220,9 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: Colors.black.withValues(alpha: 0.25),
-                    borderRadius: BorderRadius.circular(12),
+                    color: Colors.black.withOpacity(0.2),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white.withOpacity(0.1)),
                   ),
                   child: Column(
                     children: [
@@ -235,7 +237,7 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                         'dan menggunakan perangkat yang telah disetujui.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
+                          color: Colors.white.withOpacity(0.9),
                           fontSize: 13,
                           height: 1.5,
                         ),
@@ -251,7 +253,7 @@ class _DeviceBlockedScreenState extends ConsumerState<DeviceBlockedScreen>
                   Text(
                     'ID Perangkat: ${securityState.deviceId}',
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.4),
+                      color: Colors.white.withOpacity(0.4),
                       fontSize: 11,
                       fontFamily: 'Courier',
                     ),

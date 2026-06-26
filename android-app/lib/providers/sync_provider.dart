@@ -22,12 +22,7 @@ class SyncNotifier extends _$SyncNotifier {
 
     // Dengarkan perubahan status konektivitas
     _connectivitySubscription = Connectivity().onConnectivityChanged.listen((result) {
-      bool isOfflineNow = false;
-      if (result is List<ConnectivityResult>) {
-          isOfflineNow = !result.any((r) => r != ConnectivityResult.none);
-      } else {
-          isOfflineNow = (result as ConnectivityResult) == ConnectivityResult.none;
-      }
+      final isOfflineNow = !result.any((r) => r != ConnectivityResult.none);
 
       if (_isOffline != isOfflineNow) {
         _isOffline = isOfflineNow;

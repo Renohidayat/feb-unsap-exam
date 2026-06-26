@@ -285,9 +285,8 @@ export const QuestionBankPage = () => {
                 <div className="grid grid-cols-2 gap-4">
                   {['a','b','c','d'].map(opt => (
                     <div key={opt} className="flex gap-2 items-center">
-                      <input type="radio" name="kunci_jawaban" checked={formData.kunci_jawaban === opt} onChange={() => setFormData({...formData, kunci_jawaban: opt})} />
-                      <span className="font-bold uppercase">{opt}.</span>
-                      <input className="w-full p-2 border border-slate-200 rounded-lg focus:border-[#aa3bff] outline-none" value={formData.pilihan[opt as keyof typeof formData.pilihan]} onChange={e => setFormData({...formData, pilihan: {...formData.pilihan, [opt]: e.target.value}})} required />
+                      <span className="font-bold uppercase text-slate-500 w-5">{opt}.</span>
+                      <input className="w-full p-2 border border-slate-200 rounded-lg focus:border-[#aa3bff] outline-none" value={formData.pilihan[opt as keyof typeof formData.pilihan]} onChange={e => setFormData({...formData, pilihan: {...formData.pilihan, [opt]: e.target.value}})} required placeholder={`Pilihan ${opt.toUpperCase()}`} />
                     </div>
                   ))}
                 </div>

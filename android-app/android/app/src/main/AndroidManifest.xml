@@ -62,7 +62,7 @@
         android:required="false" />
 
     <application
-        android:label="Ujian FEB UNSAP"
+        android:label="SIPENA FEB"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="true"
@@ -143,7 +143,7 @@
         <!-- FCM Default Notification Icon -->
         <meta-data
             android:name="com.google.firebase.messaging.default_notification_icon"
-            android:resource="@mipmap/ic_launcher" />
+            android:resource="@drawable/logo_final" />
 
     </application>
 </manifest>

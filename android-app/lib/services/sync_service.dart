@@ -73,26 +73,14 @@ class SyncService {
     if (_db == null) return;
 
     final connectivityResult = await Connectivity().checkConnectivity();
-    // In connectivity_plus > 6.0, checkConnectivity returns List<ConnectivityResult>
-    // Assuming single result for simplicity, or handle list if needed
-    bool hasConnection = false;
-    if (connectivityResult is List<ConnectivityResult>) {
-        hasConnection = connectivityResult.any((result) => result != ConnectivityResult.none);
-    } else {
-        // Fallback for older versions
-        hasConnection = (connectivityResult as ConnectivityResult) != ConnectivityResult.none;
-    }
+    final hasConnection = connectivityResult.any((r) => r != ConnectivityResult.none);
 
     if (!hasConnection) return;
 
     final unsynced = await _db!.query('answers', where: 'is_synced = 0');
     if (unsynced.isEmpty) return;
-
-    final batch = _firestore.batch();
-    // Contoh session doc (sebaiknya diambil dari parameter atau state)
-    // Di sini kita asumsikan sync dihandle di tingkat yang tahu sessionId
-    // Untuk simplifikasi, anggap kita sync ke collection user_answers
-    // Idealnya, service ini diberikan sessionId saat inisiasi
+    // Session-aware sync handled by syncUnsyncedAnswers().
+    // This periodic sync is a no-op without sessionId context.
   }
 
   /// Versi sync yang lebih aman dengan context sessionId
@@ -100,12 +88,7 @@ class SyncService {
     if (_db == null) return;
 
     final connectivityResult = await Connectivity().checkConnectivity();
-    bool hasConnection = false;
-    if (connectivityResult is List<ConnectivityResult>) {
-        hasConnection = connectivityResult.any((result) => result != ConnectivityResult.none);
-    } else {
-        hasConnection = (connectivityResult as ConnectivityResult) != ConnectivityResult.none;
-    }
+    final hasConnection = connectivityResult.any((r) => r != ConnectivityResult.none);
     
     if (!hasConnection) return;
 

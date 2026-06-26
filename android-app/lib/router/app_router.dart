@@ -21,10 +21,12 @@ import '../screens/pre_exam_screen.dart';
 import '../screens/exam_screen.dart';
 import '../screens/submit_screen.dart';
 import '../screens/post_exam_screen.dart';
+import '../screens/notifications_screen.dart';
 
 /// Daftar nama rute sebagai konstanta untuk menghindari typo
 class AppRoutes {
   static const String splash = '/';
+  static const String notifications = '/notifications';
   static const String integrityGate = '/integrity-gate';
   static const String deviceBlocked = '/device-blocked';
   static const String login = '/login';
@@ -54,6 +56,13 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         path: AppRoutes.splash,
         name: 'splash',
         builder: (context, state) => const SplashScreen(),
+      ),
+
+      // === Notifikasi ===
+      GoRoute(
+        path: AppRoutes.notifications,
+        name: 'notifications',
+        builder: (context, state) => const NotificationsScreen(),
       ),
 
       // === SCR-M02: OS Integrity Gate ===

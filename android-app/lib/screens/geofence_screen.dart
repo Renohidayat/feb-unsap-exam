@@ -1,16 +1,15 @@
 // ============================================================
 // geofence_screen.dart — SCR-M05: Geofence & Network Check
 // Verifikasi lokasi GPS dan jaringan WiFi kampus
+// Styled to match reference geofence_screen design
 // ============================================================
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'dart:math' as math;
 import '../providers/geofence_provider.dart';
 import '../router/app_router.dart';
 
-/// SCR-M05: Layar pengecekan geofence dan WiFi kampus dengan animasi radar
 class GeofenceScreen extends ConsumerStatefulWidget {
   const GeofenceScreen({super.key});
 
@@ -20,25 +19,14 @@ class GeofenceScreen extends ConsumerStatefulWidget {
 
 class _GeofenceScreenState extends ConsumerState<GeofenceScreen>
     with TickerProviderStateMixin {
-  // Controller untuk animasi radar memutar
   late final AnimationController _radarController;
-  // Controller untuk animasi lingkaran mengembang (ripple)
-  late final AnimationController _rippleController;
-
   bool _hasNavigated = false;
 
   @override
   void initState() {
     super.initState();
 
-    // Radar berputar 360° secara terus-menerus
     _radarController = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
-    )..repeat();
-
-    // Ripple mengembang dan fade
-    _rippleController = AnimationController(
       vsync: this,
       duration: const Duration(seconds: 2),
     )..repeat();
@@ -52,7 +40,6 @@ class _GeofenceScreenState extends ConsumerState<GeofenceScreen>
   @override
   void dispose() {
     _radarController.dispose();
-    _rippleController.dispose();
     super.dispose();
   }
 
@@ -80,112 +67,103 @@ class _GeofenceScreenState extends ConsumerState<GeofenceScreen>
     }
 
     final result = geofenceState.result;
+    final isGpsValid = result?.isInsideGeofence ?? false;
+    final isChecking = geofenceState.isChecking;
 
     return Scaffold(
-      backgroundColor: const Color(0xFF0D1B2A),
+      backgroundColor: const Color(0xFF060F1E),
+      appBar: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        automaticallyImplyLeading: false,
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios, color: Colors.white, size: 20),
+          onPressed: () {
+            context.go(AppRoutes.biometric);
+          },
+        ),
+      ),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 28),
+          padding: const EdgeInsets.symmetric(horizontal: 24.0, vertical: 10.0),
           child: Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              const SizedBox(height: 40),
-
-              // === Header ===
               const Text(
-                'Verifikasi Lokasi',
+                'VALIDASI LOKASI & JARINGAN',
+                textAlign: TextAlign.center,
                 style: TextStyle(
                   color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
                 ),
               ),
               const SizedBox(height: 8),
               Text(
-                'Memastikan Anda berada di area kampus FEB UNSAP\nJaringan bebas — gunakan WiFi atau data seluler',
+                'Memastikan Anda berada di area\nkampus FEB UNSAP.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: Colors.white.withOpacity(0.6),
                   fontSize: 14,
+                  height: 1.5,
                 ),
               ),
 
               const SizedBox(height: 40),
 
-              // === Animasi Radar ===
+              // Radar Animation
               SizedBox(
-                width: 220,
-                height: 220,
+                height: 160,
+                width: 160,
                 child: Stack(
                   alignment: Alignment.center,
                   children: [
-                    // Lingkaran ripple (ripple effect)
-                    ...List.generate(3, (i) {
-                      return AnimatedBuilder(
-                        animation: _rippleController,
-                        builder: (context, child) {
-                          final delay = i / 3;
-                          final animValue =
-                              (_rippleController.value + delay) % 1.0;
-                          return Opacity(
-                            opacity: (1 - animValue) * 0.4,
-                            child: Container(
-                              width: 80 + (animValue * 140),
-                              height: 80 + (animValue * 140),
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: geofenceState.isPassed
-                                      ? const Color(0xFF4CAF50)
-                                      : const Color(0xFF4FC3F7),
-                                  width: 1.5,
-                                ),
-                              ),
-                            ),
-                          );
-                        },
-                      );
-                    }),
-
-                    // Garis radar berputar (sweep line)
-                    AnimatedBuilder(
-                      animation: _radarController,
-                      builder: (context, child) {
-                        return CustomPaint(
-                          size: const Size(200, 200),
-                          painter: _RadarSweepPainter(
-                            angle: _radarController.value * 2 * math.pi,
-                            color: geofenceState.isPassed
-                                ? const Color(0xFF4CAF50)
-                                : const Color(0xFF4FC3F7),
-                            isActive: geofenceState.isChecking,
-                          ),
-                        );
-                      },
-                    ),
-
-                    // Ikon tengah
                     Container(
-                      width: 64,
-                      height: 64,
+                      width: 140,
+                      height: 140,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: const Color(0xFF0D1B2A),
                         border: Border.all(
-                          color: geofenceState.isPassed
-                              ? const Color(0xFF4CAF50)
-                              : const Color(0xFF4FC3F7),
+                          color: const Color(0xFF22C55E).withOpacity(0.3),
                           width: 2,
                         ),
                       ),
-                      child: Icon(
-                        geofenceState.isPassed
-                            ? Icons.check_circle
-                            : Icons.location_on,
-                        color: geofenceState.isPassed
-                            ? const Color(0xFF4CAF50)
-                            : const Color(0xFF4FC3F7),
-                        size: 32,
+                    ),
+                    Container(
+                      width: 70,
+                      height: 70,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: const Color(0xFF22C55E).withOpacity(0.5),
+                          width: 2,
+                        ),
                       ),
+                    ),
+                    if (isChecking)
+                      RotationTransition(
+                        turns: _radarController,
+                        child: Container(
+                          width: 140,
+                          height: 140,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            gradient: SweepGradient(
+                              colors: [
+                                Colors.transparent,
+                                const Color(0xFF22C55E).withOpacity(0.1),
+                                const Color(0xFF22C55E).withOpacity(0.5),
+                              ],
+                              stops: const [0.5, 0.8, 1.0],
+                            ),
+                          ),
+                        ),
+                      ),
+                    Icon(
+                      Icons.location_on,
+                      color: isGpsValid ? const Color(0xFF22C55E) : Colors.white,
+                      size: 40,
                     ),
                   ],
                 ),
@@ -193,56 +171,74 @@ class _GeofenceScreenState extends ConsumerState<GeofenceScreen>
 
               const SizedBox(height: 40),
 
-              // === Kartu Status GPS ===
-              _buildCheckCard(
-                icon: Icons.gps_fixed,
-                title: 'Lokasi GPS',
-                subtitle: result == null
-                    ? 'Memeriksa lokasi...'
-                    : result.isInsideGeofence
-                        ? 'Dalam area kampus FEB UNSAP ✓'
-                        : 'Di luar area kampus (${result.distanceMeters?.toStringAsFixed(0) ?? '?'} m)',
-                isPassed: result?.isInsideGeofence,
-                isLoading: geofenceState.isChecking && result == null,
+              // Status Cards
+              Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  'Status Pemeriksaan:',
+                  style: TextStyle(
+                    color: Colors.white.withOpacity(0.6),
+                    fontSize: 13,
+                  ),
+                ),
               ),
+              const SizedBox(height: 12),
 
-
+              _buildStatusCard(
+                icon: Icons.location_on_outlined,
+                title: 'Lokasi GPS',
+                isValid: isGpsValid,
+                isLoading: isChecking && result == null,
+                validText: result == null
+                    ? 'Memeriksa...'
+                    : 'Dalam Radius\nFEB UNSAP (${result.distanceMeters?.toStringAsFixed(0) ?? '?'}m)',
+              ),
 
               const Spacer(),
 
-              // === Tombol Lanjutkan (aktif hanya jika keduanya lulus) ===
+              // Continue Button
               SizedBox(
                 width: double.infinity,
-                height: 52,
+                height: 54,
                 child: ElevatedButton(
-                  // Tombol aktif jika GPS passed
-                  onPressed:
-                      geofenceState.isPassed ? () => context.go(AppRoutes.examDashboard) : null,
+                  onPressed: geofenceState.isPassed
+                      ? () => context.go(AppRoutes.examDashboard)
+                      : null,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFF4CAF50),
-                    disabledBackgroundColor: Colors.grey.shade700,
+                    backgroundColor: const Color(0xFF090722),
+                    disabledBackgroundColor: Colors.white.withOpacity(0.1),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: Text(
-                    geofenceState.isChecking
-                        ? 'Memeriksa...'
-                        : geofenceState.isPassed
-                            ? 'Lanjutkan ke Ujian  →'
-                            : 'Menunggu Verifikasi',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        'LANJUTKAN',
+                        style: TextStyle(
+                          color: geofenceState.isPassed
+                              ? Colors.white
+                              : Colors.white.withOpacity(0.3),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 16,
+                          letterSpacing: 1.0,
+                        ),
+                      ),
+                      if (geofenceState.isPassed) ...[
+                        const SizedBox(width: 8),
+                        const Icon(
+                          Icons.check_circle,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ),
-
-              const SizedBox(height: 16),
-
-              // === Tombol Coba Lagi ===
-              if (geofenceState.isFailed && !_hasNavigated)
+              if (geofenceState.isFailed && !_hasNavigated) ...[
+                const SizedBox(height: 12),
                 TextButton(
                   onPressed: () {
                     setState(() => _hasNavigated = false);
@@ -250,11 +246,10 @@ class _GeofenceScreenState extends ConsumerState<GeofenceScreen>
                   },
                   child: const Text(
                     'Coba Lagi',
-                    style: TextStyle(color: Color(0xFF4FC3F7)),
+                    style: TextStyle(color: Color(0xFFEE9108), fontWeight: FontWeight.bold),
                   ),
                 ),
-
-              const SizedBox(height: 32),
+              ],
             ],
           ),
         ),
@@ -262,60 +257,25 @@ class _GeofenceScreenState extends ConsumerState<GeofenceScreen>
     );
   }
 
-  /// Widget kartu pemeriksaan (GPS atau WiFi)
-  Widget _buildCheckCard({
+  Widget _buildStatusCard({
     required IconData icon,
     required String title,
-    required String subtitle,
-    required bool? isPassed,
+    required bool isValid,
     required bool isLoading,
+    required String validText,
   }) {
-    Color cardColor;
-    Color borderColor;
-    Widget statusWidget;
-
-    if (isLoading || isPassed == null) {
-      cardColor = Colors.white.withValues(alpha: 0.05);
-      borderColor = Colors.white.withValues(alpha: 0.1);
-      statusWidget = const SizedBox(
-        width: 20,
-        height: 20,
-        child: CircularProgressIndicator(
-          strokeWidth: 2,
-          valueColor: AlwaysStoppedAnimation<Color>(Color(0xFF4FC3F7)),
-        ),
-      );
-    } else if (isPassed) {
-      cardColor = const Color(0xFF1B4332).withValues(alpha: 0.5);
-      borderColor = const Color(0xFF4CAF50).withValues(alpha: 0.4);
-      statusWidget = const Icon(Icons.check_circle, color: Color(0xFF4CAF50), size: 24);
-    } else {
-      cardColor = const Color(0xFF7B0000).withValues(alpha: 0.4);
-      borderColor = Colors.red.withValues(alpha: 0.4);
-      statusWidget = const Icon(Icons.cancel, color: Colors.red, size: 24);
-    }
-
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 400),
-      width: double.infinity,
+    return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: borderColor),
+        color: Colors.white.withOpacity(0.05),
+        border: Border.all(color: Colors.white.withOpacity(0.1)),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(
-            icon,
-            size: 24,
-            color: isPassed == null
-                ? Colors.white.withValues(alpha: 0.4)
-                : isPassed
-                    ? const Color(0xFF4CAF50)
-                    : Colors.red,
-          ),
-          const SizedBox(width: 14),
+          Icon(icon, color: Colors.white.withOpacity(0.8), size: 24),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -324,93 +284,73 @@ class _GeofenceScreenState extends ConsumerState<GeofenceScreen>
                   title,
                   style: const TextStyle(
                     color: Colors.white,
-                    fontSize: 14,
                     fontWeight: FontWeight.w600,
+                    fontSize: 15,
                   ),
                 ),
-                Text(
-                  subtitle,
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
-                    fontSize: 12,
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isValid
+                        ? const Color(0xFF22C55E).withOpacity(0.1)
+                        : Colors.white.withOpacity(0.05),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isValid
+                          ? const Color(0xFF22C55E).withOpacity(0.5)
+                          : Colors.transparent,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      if (isValid)
+                        const Icon(
+                          Icons.check_circle,
+                          color: Color(0xFF22C55E),
+                          size: 16,
+                        )
+                      else if (isLoading)
+                        SizedBox(
+                          width: 16,
+                          height: 16,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              Colors.white.withOpacity(0.5),
+                            ),
+                          ),
+                        )
+                      else
+                        const Icon(
+                          Icons.cancel,
+                          color: Colors.red,
+                          size: 16,
+                        ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          isValid ? validText : (isLoading ? 'Memeriksa...' : 'Di luar radius kampus'),
+                          style: TextStyle(
+                            color: isValid
+                                ? const Color(0xFF22C55E)
+                                : (isLoading ? Colors.white.withOpacity(0.6) : Colors.red),
+                            fontSize: 13,
+                            fontWeight: isValid ? FontWeight.w500 : FontWeight.normal,
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-          statusWidget,
         ],
       ),
     );
   }
-}
-
-/// CustomPainter untuk menggambar garis sweep radar
-class _RadarSweepPainter extends CustomPainter {
-  final double angle;
-  final Color color;
-  final bool isActive;
-
-  _RadarSweepPainter({
-    required this.angle,
-    required this.color,
-    required this.isActive,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height / 2);
-    final radius = size.width / 2;
-
-    // Gambar lingkaran latar
-    final bgPaint = Paint()
-      ..color = color.withValues(alpha: 0.05)
-      ..style = PaintingStyle.fill;
-    canvas.drawCircle(center, radius, bgPaint);
-
-    // Gambar garis-garis lingkaran konsentris
-    final circlePaint = Paint()
-      ..color = color.withValues(alpha: 0.15)
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 1;
-    canvas.drawCircle(center, radius * 0.33, circlePaint);
-    canvas.drawCircle(center, radius * 0.66, circlePaint);
-    canvas.drawCircle(center, radius, circlePaint);
-
-    if (!isActive) return;
-
-    // Gambar sweep (pancaran radar berputar) menggunakan gradient arc
-    final sweepPaint = Paint()
-      ..shader = SweepGradient(
-        colors: [Colors.transparent, color.withValues(alpha: 0.4)],
-        stops: const [0.0, 1.0],
-        startAngle: 0,
-        endAngle: math.pi / 2,
-        transform: GradientRotation(angle - math.pi / 2),
-      ).createShader(Rect.fromCircle(center: center, radius: radius))
-      ..style = PaintingStyle.fill;
-
-    canvas.drawArc(
-      Rect.fromCircle(center: center, radius: radius),
-      angle - math.pi / 2,
-      math.pi / 2,
-      true,
-      sweepPaint,
-    );
-
-    // Gambar garis utama sweep
-    final linePaint = Paint()
-      ..color = color.withValues(alpha: 0.8)
-      ..strokeWidth = 2
-      ..style = PaintingStyle.stroke;
-
-    final endpoint = Offset(
-      center.dx + radius * math.cos(angle),
-      center.dy + radius * math.sin(angle),
-    );
-    canvas.drawLine(center, endpoint, linePaint);
-  }
-
-  @override
-  bool shouldRepaint(_RadarSweepPainter oldDelegate) => true;
 }

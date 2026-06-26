@@ -4,6 +4,7 @@ import { db } from '../lib/firebase';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { CheckCircle2, XCircle, Eye, Loader2, X, Clock, BookOpen, Users, Calendar, FileText, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
+import { createNotification } from '../lib/notifications';
 
 type FilterStatus = 'menunggu_approval' | 'scheduled' | 'ditolak' | 'all';
 
@@ -46,6 +47,19 @@ export const ApprovalPage = () => {
         approved_at: Timestamp.now(),
         catatan_penolakan: null,
       });
+
+      // Kirim notifikasi ke dosen pembuat soal
+      const exam = exams.find(e => e.id === id);
+      if (exam) {
+        await createNotification({
+          title: 'Soal Ujian Disetujui',
+          message: `Soal ujian Anda untuk mata kuliah "${exam.course_name || exam.title || ''}" telah disetujui oleh ${profile?.name || 'Admin'}.`,
+          type: 'exam_approved',
+          targetRoles: ['dosen'],
+          targetUserId: exam.lecturer_uid,
+          actionLink: '/approval-soal'
+        });
+      }
     } catch { alert('Gagal menyetujui'); } finally { setActionLoading(null); }
   };
 
@@ -54,6 +68,20 @@ export const ApprovalPage = () => {
     setActionLoading(id);
     try {
       await updateDoc(doc(db, 'exams', id), { status: 'ditolak', catatan_penolakan: rejectReason, rejected_by: profile?.uid, rejected_by_name: profile?.name || '', rejected_at: Timestamp.now() });
+      
+      // Kirim notifikasi ke dosen pembuat soal
+      const exam = exams.find(e => e.id === id);
+      if (exam) {
+        await createNotification({
+          title: 'Soal Ujian Memerlukan Revisi',
+          message: `Soal ujian Anda untuk mata kuliah "${exam.course_name || exam.title || ''}" ditolak/memerlukan revisi: "${rejectReason}".`,
+          type: 'exam_rejected',
+          targetRoles: ['dosen'],
+          targetUserId: exam.lecturer_uid,
+          actionLink: '/approval-soal'
+        });
+      }
+
       setRejectModal(null); setRejectReason('');
     } catch { alert('Gagal menolak'); } finally { setActionLoading(null); }
   };

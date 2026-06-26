@@ -19,6 +19,7 @@ Future<void> firebaseMessagingBackgroundHandler(dynamic message) async {}
 
 class NotificationService {
   static StreamSubscription? _rtdbSub;
+  static void Function(String)? _onForegroundExamStarted;
 
   // Data mahasiswa aktif (diisi setelah login)
   static String _studentJurusan = '';
@@ -28,7 +29,7 @@ class NotificationService {
   /// Inisialisasi flutter_local_notifications
   static Future<void> initialize() async {
     const AndroidInitializationSettings androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('logo_final');
 
     const InitializationSettings initSettings = InitializationSettings(
       android: androidSettings,
@@ -47,10 +48,11 @@ class NotificationService {
       sound: RawResourceAndroidNotificationSound('exam_alert'),
     );
 
-    await _localNotif
-        .resolvePlatformSpecificImplementation<
-            AndroidFlutterLocalNotificationsPlugin>()
-        ?.createNotificationChannel(channel);
+    final androidImplementation = _localNotif.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await androidImplementation?.createNotificationChannel(channel);
+    
+    // Request permission for Android 13+
+    await androidImplementation?.requestNotificationsPermission();
 
     debugPrint('[NotifService] Initialized.');
   }
@@ -73,7 +75,7 @@ class NotificationService {
       sound: const RawResourceAndroidNotificationSound('exam_alert'),
       enableVibration: true,
       vibrationPattern: vibrationPattern,
-      icon: '@mipmap/ic_launcher',
+      icon: 'logo_final',
     );
 
     final NotificationDetails notifDetails = NotificationDetails(
@@ -157,6 +159,7 @@ class NotificationService {
 
       // Callback ke UI jika app sedang terbuka
       onExamStarted?.call();
+      _onForegroundExamStarted?.call(examId);
     }, onError: (e) {
       debugPrint('[NotifService] RTDB error: $e');
     });
@@ -233,8 +236,7 @@ class NotificationService {
   static void setupForegroundHandler({
     required void Function(String examId) onExamStarted,
   }) {
-    // Sudah ditangani oleh RTDB listener di startListening()
-    // Fungsi ini dibiarkan sebagai no-op untuk kompatibilitas
+    _onForegroundExamStarted = onExamStarted;
   }
 
   /// Setup background tap handler (wrapper untuk kompatibilitas)
@@ -244,7 +246,7 @@ class NotificationService {
     // Handle tap notifikasi lokal
     _localNotif.initialize(
       const InitializationSettings(
-        android: AndroidInitializationSettings('@mipmap/ic_launcher'),
+        android: AndroidInitializationSettings('logo_final'),
       ),
       onDidReceiveNotificationResponse: (NotificationResponse response) {
         final payload = response.payload ?? '';
