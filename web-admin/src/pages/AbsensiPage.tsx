@@ -7,6 +7,7 @@ import { Loader2, Printer, Save, CheckCircle2, RefreshCw } from 'lucide-react';
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import logoUnsap from '../assets/logo_unsap.png';
+import Swal from 'sweetalert2';
 
 
 interface Exam {
@@ -64,7 +65,7 @@ export const AbsensiPage = () => {
       try {
         const q = query(
           collection(db, 'exams'),
-          where('status', 'in', ['active', 'completed', 'scheduled']),
+          where('status', 'in', ['active', 'completed', 'scheduled', 'standby']),
           orderBy('start_time', 'desc')
         );
         const snap = await getDocs(q);
@@ -116,7 +117,7 @@ export const AbsensiPage = () => {
       setAttendance(attData);
     } catch (e) {
       console.error(e);
-      alert('Gagal mengambil data mahasiswa');
+      Swal.fire('Error', 'Gagal mengambil data mahasiswa', 'error');
     } finally {
       setLoading(false);
     }
@@ -139,10 +140,16 @@ export const AbsensiPage = () => {
       });
       setAttendance(updatedAtt);
       const hadirCount = Object.values(updatedAtt).filter(v => v === 'hadir').length;
-      alert(`Auto-detect selesai: ${hadirCount} mahasiswa terdeteksi hadir.`);
+      Swal.fire({
+        title: 'Auto-Detect Selesai',
+        text: `${hadirCount} mahasiswa terdeteksi hadir.`,
+        icon: 'success',
+        timer: 2500,
+        showConfirmButton: false
+      });
     } catch (e) {
       console.error(e);
-      alert('Gagal auto-detect absensi');
+      Swal.fire('Error', 'Gagal auto-detect absensi', 'error');
     } finally {
       setAutoDetecting(false);
     }
@@ -165,10 +172,10 @@ export const AbsensiPage = () => {
           updated_by: profile?.uid
         })
       ));
-      alert('Absensi berhasil disimpan!');
+      Swal.fire('Berhasil', 'Absensi berhasil disimpan!', 'success');
     } catch (e) {
       console.error(e);
-      alert('Gagal menyimpan absensi');
+      Swal.fire('Error', 'Gagal menyimpan absensi', 'error');
     } finally {
       setSaving(false);
     }

@@ -22,7 +22,7 @@ export const ViolationSidebar = ({ violations }: Props) => {
   };
 
   return (
-    <div className="w-80 bg-white border-l border-slate-200 flex flex-col h-[calc(100vh-64px)]">
+    <div className="w-full lg:w-80 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col h-80 lg:h-full shrink-0">
       <div className="p-4 border-b border-slate-200 bg-slate-50 flex justify-between items-center">
         <h3 className="font-bold text-slate-800 flex items-center gap-2">
           <AlertOctagon size={18} className="text-red-500" />

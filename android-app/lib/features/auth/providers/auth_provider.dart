@@ -92,9 +92,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
       await prefs.setString('saved_nim', nim);
       await prefs.setString('saved_tanggal_lahir', tanggalLahir);
       // Cache nama dan kelas untuk offline
-      final fullName = userData['full_name'] as String? ?? '';
+      final fullName = userData['full_name'] as String? ?? userData['name'] as String? ?? '';
       final className = userData['class_name'] as String? ?? '';
-      final jurusan = userData['jurusan'] as String? ?? '';
+      final jurusan = userData['jurusan'] as String? ?? userData['prodi'] as String? ?? '';
       final semester = userData['semester']?.toString() ?? '';
       if (fullName.isNotEmpty) await prefs.setString('cached_full_name', fullName);
       if (className.isNotEmpty) await prefs.setString('cached_class_name', className);
@@ -156,15 +156,18 @@ class AuthNotifier extends StateNotifier<AuthState> {
             nim: nim,
             tanggalLahir: tanggalLahir,
           );
-          fullName = userData['full_name'] as String? ?? fullName;
-          className = userData['class_name'] as String? ?? className;
-          jurusan = userData['jurusan'] as String? ?? jurusan;
-          semester = userData['semester']?.toString() ?? semester;
-          // Update cache
-          if (fullName.isNotEmpty) await prefs.setString('cached_full_name', fullName);
-          if (className.isNotEmpty) await prefs.setString('cached_class_name', className);
-          if (jurusan.isNotEmpty) await prefs.setString('cached_jurusan', jurusan);
-          if (semester.isNotEmpty) await prefs.setString('cached_semester', semester);
+          if (userData != null) {
+            fullName = userData['full_name'] as String? ?? userData['name'] as String? ?? fullName;
+            className = userData['class_name'] as String? ?? className;
+            jurusan = userData['jurusan'] as String? ?? userData['prodi'] as String? ?? jurusan;
+            semester = userData['semester']?.toString() ?? semester;
+
+            // Update cache
+            if (fullName.isNotEmpty) await prefs.setString('cached_full_name', fullName);
+            if (className.isNotEmpty) await prefs.setString('cached_class_name', className);
+            if (jurusan.isNotEmpty) await prefs.setString('cached_jurusan', jurusan);
+            if (semester.isNotEmpty) await prefs.setString('cached_semester', semester);
+          }
         } catch (e) {
           if (e is FirebaseAuthException &&
               (e.code == 'user-not-found' || e.code == 'wrong-password' || e.code == 'user-disabled')) {

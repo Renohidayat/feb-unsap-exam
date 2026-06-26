@@ -4,6 +4,7 @@ import { db } from '../lib/firebase';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { Plus, Edit2, Trash2, Search, X } from 'lucide-react';
+import Swal from 'sweetalert2';
 
 interface Course {
   id: string;
@@ -53,7 +54,9 @@ export const CourseManagementPage = () => {
       if (profile?.role === 'dosen') {
         setCourses(data.filter(c => 
           c.lecturer_uid === profile.uid || 
-          (c.lecturer_uids && Array.isArray(c.lecturer_uids) && c.lecturer_uids.includes(profile.uid))
+          c.lecturer_name === profile.name ||
+          (c.lecturer_uids && Array.isArray(c.lecturer_uids) && c.lecturer_uids.includes(profile.uid)) ||
+          (c.lecturer_names && Array.isArray(c.lecturer_names) && c.lecturer_names.includes(profile.name))
         ));
       } else {
         setCourses(data);
@@ -67,7 +70,7 @@ export const CourseManagementPage = () => {
 
   const fetchDosens = async () => {
     try {
-      const q = query(collection(db, 'users'), where('role', '==', 'dosen'));
+      const q = query(collection(db, 'users'), where('role', 'in', ['dosen', 'super_admin', 'admin_fakultas']));
       const snap = await getDocs(q);
       const data = snap.docs.map(doc => ({ 
         uid: doc.id, 
@@ -137,20 +140,33 @@ export const CourseManagementPage = () => {
       }
       handleCloseModal();
       fetchCourses();
+      Swal.fire('Berhasil', 'Data mata kuliah berhasil disimpan', 'success');
     } catch (err) {
       console.error(err);
-      alert('Gagal menyimpan data mata kuliah');
+      Swal.fire('Gagal', 'Gagal menyimpan data mata kuliah', 'error');
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm('Apakah Anda yakin ingin menghapus mata kuliah ini?')) {
+    const result = await Swal.fire({
+      title: 'Hapus Mata Kuliah?',
+      text: 'Mata kuliah yang dihapus tidak dapat dikembalikan.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Ya, Hapus',
+      cancelButtonText: 'Batal'
+    });
+
+    if (result.isConfirmed) {
       try {
         await deleteDoc(doc(db, 'courses', id));
         fetchCourses();
+        Swal.fire('Terhapus!', 'Data berhasil dihapus.', 'success');
       } catch (err) {
         console.error(err);
-        alert('Gagal menghapus data');
+        Swal.fire('Gagal', 'Gagal menghapus data', 'error');
       }
     }
   };
@@ -275,7 +291,7 @@ export const CourseManagementPage = () => {
                     <option value="">-- Pilih Prodi --</option>
                     <option value="Akuntansi">Akuntansi</option>
                     <option value="Manajemen">Manajemen</option>
-                    <option value="Ekonomi Pembangunan">Ekonomi Pembangunan</option>
+                    <option value="Magister Manajemen">Magister Manajemen (S2)</option>
                   </select>
                 </div>
                 <div className="col-span-2">

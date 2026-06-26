@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { Calendar, Search, Play, Square, Users, Building, X, Save, Trash2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import Swal from 'sweetalert2';
 import { sendExamStartedNotification } from '../lib/fcm_service';
 
 interface Exam {
@@ -21,9 +22,11 @@ interface Exam {
   supervisor_name?: string;
   kelas?: string[];
   late_access_code?: string;
+  catatan_penolakan?: string;
   jurusan?: string;
   prodi?: string;
   semester?: number;
+  lecturer_name?: string;
 }
 
 export const ExamSchedulePage = () => {
@@ -50,7 +53,11 @@ export const ExamSchedulePage = () => {
     const unsubscribe = onSnapshot(q, (snap) => {
       let data = snap.docs.map(d => ({ id: d.id, ...d.data() } as Exam));
       if (profile?.role === 'dosen') {
-        data = data.filter(e => e.lecturer_uid === profile.uid);
+        data = data.filter(e => 
+          e.lecturer_uid === profile.uid || 
+          e.lecturer_name === profile.name || 
+          e.supervisor_name === profile.name
+        );
       }
       setExams(data);
       setLoading(false);
@@ -94,6 +101,44 @@ export const ExamSchedulePage = () => {
     return () => clearInterval(interval);
   }, [exams]);
 
+  // Auto-start ujian yang sudah mencapai waktunya (Hanya jika admin sedang membuka halaman ini)
+  useEffect(() => {
+    const autoStart = async () => {
+      const now = new Date();
+      const scheduledExams = exams.filter(e => e.status === 'standby');
+      for (const exam of scheduledExams) {
+        const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : null;
+        // Mulai otomatis TEPAT pada waktunya (tanpa toleransi)
+        if (startTime && now >= startTime) {
+          try {
+            await updateDoc(doc(db, 'exams', exam.id), {
+              status: 'active',
+              late_access_code: generateLateCode(), 
+              started_at: new Date() 
+            });
+            
+            // Kirim notifikasi
+            const result = await sendExamStartedNotification({
+              examId: exam.id,
+              examTitle: exam.title ?? exam.course_name ?? 'Ujian',
+              jurusan: exam.jurusan ?? exam.prodi ?? '',
+              semester: exam.semester ?? null,
+              kelas: Array.isArray(exam.kelas) ? exam.kelas : [],
+              startTimeMs: startTime.getTime(),
+            });
+            console.log(`[AutoStart] Ujian ${exam.id} otomatis dimulai. Notif: ${result.sent}`);
+          } catch (e) {
+            console.error('[AutoStart] Gagal auto start:', e);
+          }
+        }
+      }
+    };
+
+    if (exams.length > 0) autoStart();
+    const interval = setInterval(autoStart, 10 * 1000); // Cek setiap 10 detik
+    return () => clearInterval(interval);
+  }, [exams]);
+
   // Fetch rooms and pengawas when admin opens modal
   const fetchAssignData = async () => {
     try {
@@ -118,7 +163,7 @@ export const ExamSchedulePage = () => {
 
   const handleSaveAssign = async () => {
     if (!assignData.room_name || !assignData.supervisor_name) {
-      return alert('Ruangan dan Pengawas harus dipilih.');
+      return Swal.fire('Perhatian', 'Ruangan dan Pengawas harus dipilih.', 'warning');
     }
     setSavingAssign(true);
     try {
@@ -131,30 +176,83 @@ export const ExamSchedulePage = () => {
         status: newStatus,
       });
       setAssignModal(null);
+      Swal.fire({
+        title: 'Berhasil!',
+        text: 'Penugasan ruangan dan pengawas tersimpan.',
+        icon: 'success',
+        timer: 1500,
+        showConfirmButton: false
+      });
     } catch (e) {
       console.error(e);
-      alert('Gagal menyimpan data.');
+      Swal.fire('Error', 'Gagal menyimpan penugasan.', 'error');
     } finally {
       setSavingAssign(false);
     }
   };
 
   const handleDeleteExam = async (id: string) => {
-    if (!window.confirm('Apakah Anda yakin ingin menghapus jadwal sesi ujian ini? Tindakan ini tidak dapat dibatalkan.')) return;
+    const result = await Swal.fire({
+      title: 'Hapus Jadwal Ujian?',
+      text: 'Tindakan ini tidak dapat dibatalkan.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Ya, Hapus!',
+      cancelButtonText: 'Batal'
+    });
+
+    if (!result.isConfirmed) return;
+
     try {
       await deleteDoc(doc(db, 'exams', id));
-      alert('Jadwal ujian berhasil dihapus.');
+      Swal.fire('Terhapus!', 'Jadwal ujian berhasil dihapus.', 'success');
     } catch (err) {
       console.error('Gagal menghapus ujian:', err);
-      alert('Gagal menghapus jadwal ujian.');
+      Swal.fire('Gagal', 'Terjadi kesalahan saat menghapus jadwal ujian.', 'error');
     }
   };
 
   const generateLateCode = () => Math.floor(100000 + Math.random() * 900000).toString();
 
-  const updateStatus = async (id: string, newStatus: string) => {
-    const label = newStatus === 'active' ? 'Mulai' : 'Akhiri';
-    if (window.confirm(`${label} sesi ujian ini?`)) {
+  const updateStatus = async (id: string, newStatus: string, silent = false) => {
+    let msg = `Akhiri sesi ujian ini?`;
+    let title = 'Konfirmasi';
+    let icon: 'warning'|'info'|'question' = 'warning';
+
+    if (newStatus === 'active') {
+      title = 'Mulai Ujian Manual';
+      msg = `Mulai sesi ujian ini secara manual SEKARANG?`;
+      icon = 'question';
+    }
+    if (newStatus === 'standby') {
+      title = 'Aktifkan Mode Siaga';
+      msg = `Ujian akan otomatis dimulai TEPAT pada jam yang ditentukan.`;
+      icon = 'info';
+    }
+    if (newStatus === 'scheduled') {
+      title = 'Batalkan Siaga';
+      msg = `Ujian dikembalikan ke mode Terjadwal (tidak akan mulai otomatis).`;
+      icon = 'warning';
+    }
+    
+    let isConfirmed = silent;
+    if (!silent) {
+      const result = await Swal.fire({
+        title,
+        text: msg,
+        icon,
+        showCancelButton: true,
+        confirmButtonColor: '#aa3bff',
+        cancelButtonColor: '#94a3b8',
+        confirmButtonText: 'Ya, Lanjutkan',
+        cancelButtonText: 'Batal'
+      });
+      isConfirmed = result.isConfirmed;
+    }
+
+    if (isConfirmed) {
       try {
         await updateDoc(doc(db, 'exams', id), {
           status: newStatus,
@@ -162,13 +260,11 @@ export const ExamSchedulePage = () => {
           ...(newStatus === 'completed' ? { ended_at: new Date(), late_access_code: null } : {}),
         });
 
-        // Kirim notifikasi ke mahasiswa via RTDB saat sesi dimulai
         if (newStatus === 'active') {
-          // Ambil data ujian terbaru dari Firestore
           const examSnap = await getDoc(doc(db, 'exams', id));
           const examData = examSnap.data() as any;
           const startTime = examData?.start_time?.toDate?.() ?? null;
-          const result = await sendExamStartedNotification({
+          await sendExamStartedNotification({
             examId: id,
             examTitle: examData?.title ?? examData?.course_name ?? 'Ujian',
             jurusan: examData?.jurusan ?? examData?.prodi ?? '',
@@ -176,10 +272,19 @@ export const ExamSchedulePage = () => {
             kelas: Array.isArray(examData?.kelas) ? examData.kelas : [],
             startTimeMs: startTime ? startTime.getTime() : null,
           });
-          console.log(`[RTDB] Notifikasi ditulis: ${result.sent}, gagal: ${result.failed}`);
+        }
+        
+        if (!silent) {
+          Swal.fire({
+            title: 'Berhasil!',
+            text: 'Status ujian diperbarui.',
+            icon: 'success',
+            timer: 1500,
+            showConfirmButton: false
+          });
         }
       } catch (err) {
-        alert('Gagal update status ujian');
+        Swal.fire('Error', 'Gagal mengupdate status ujian.', 'error');
         console.error(err);
       }
     }
@@ -192,6 +297,7 @@ export const ExamSchedulePage = () => {
       case 'approved': return <span className="bg-blue-100 text-blue-700 px-2 py-1 rounded text-xs font-medium uppercase border border-blue-200">Disetujui</span>;
       case 'ditolak': return <span className="bg-red-100 text-red-700 px-2 py-1 rounded text-xs font-medium uppercase border border-red-200">Ditolak</span>;
       case 'scheduled': return <span className="bg-indigo-100 text-indigo-700 px-2 py-1 rounded text-xs font-medium uppercase border border-indigo-200">Terjadwal</span>;
+      case 'standby': return <span className="bg-amber-100 text-amber-700 px-2 py-1 rounded text-xs font-bold uppercase animate-pulse border border-amber-200">Siaga (Menunggu Waktu)</span>;
       case 'active': return <span className="bg-emerald-100 text-emerald-700 px-2 py-1 rounded text-xs font-bold uppercase animate-pulse border border-emerald-200">Berlangsung</span>;
       case 'completed': return <span className="bg-slate-800 text-white px-2 py-1 rounded text-xs font-medium uppercase">Selesai</span>;
       default: return <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded text-xs font-medium uppercase">{status}</span>;
@@ -240,13 +346,14 @@ export const ExamSchedulePage = () => {
               <option value="menunggu_approval">Menunggu Review</option>
               <option value="approved">Disetujui (Belum Publish)</option>
               <option value="scheduled">Terjadwal</option>
+              <option value="standby">Siaga (Menunggu Waktu)</option>
               <option value="active">Berlangsung</option>
               <option value="completed">Selesai</option>
             </select>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full text-left border-collapse min-w-[800px]">
               <thead>
                 <tr className="bg-slate-50 text-slate-600 text-sm border-b border-slate-200">
                   <th className="p-4 font-medium">Judul Ujian & MK</th>
@@ -284,7 +391,15 @@ export const ExamSchedulePage = () => {
                              </div>
                            )}
                          </td>
-                        <td className="p-4">{getStatusBadge(exam.status)}</td>
+                        <td className="p-4">
+                          {getStatusBadge(exam.status)}
+                          {exam.status === 'ditolak' && exam.catatan_penolakan && (
+                            <div className="mt-2 text-xs bg-red-50 text-red-700 p-2 rounded border border-red-200 font-medium leading-relaxed">
+                              <span className="font-bold text-red-800">Alasan Penolakan:</span><br/>
+                              {exam.catatan_penolakan}
+                            </div>
+                          )}
+                        </td>
                          <td className="p-4">
                            <div className="flex flex-col gap-1.5">
                              {/* Assign Ruangan — muncul jika approved, harus assign dulu sebelum mulai */}
@@ -296,12 +411,31 @@ export const ExamSchedulePage = () => {
                                 </button>
                               )}
 
-                             {/* Mulai Sesi — hanya muncul setelah assigned (scheduled) */}
+                             {/* Siaga Sesi — hanya muncul setelah assigned (scheduled) */}
                              {(profile?.role === 'super_admin' || profile?.role === 'admin_fakultas' || profile?.role === 'dosen') &&
                               exam.status === 'scheduled' && (
-                                <button onClick={() => updateStatus(exam.id, 'active')}
+                                <button 
+                                  onClick={() => {
+                                    const st = exam.start_time?.toDate ? exam.start_time.toDate() : null;
+                                    const now = new Date();
+                                    if (st && now >= new Date(st.getTime() - 60000)) {
+                                      updateStatus(exam.id, 'active');
+                                    } else {
+                                      updateStatus(exam.id, 'standby');
+                                    }
+                                  }}
                                   className="bg-emerald-600 text-white px-3 py-1.5 rounded-md text-xs font-bold hover:bg-emerald-700 transition flex items-center gap-1">
-                                  <Play size={14}/> Mulai Sesi
+                                  <Play size={14}/> Mulai Sesi (Aktifkan Siaga)
+                                </button>
+                              )}
+
+                             {/* Batal Siaga — hanya muncul jika status standby */}
+                             {(profile?.role === 'super_admin' || profile?.role === 'admin_fakultas' || profile?.role === 'dosen') &&
+                              exam.status === 'standby' && (
+                                <button 
+                                  onClick={() => updateStatus(exam.id, 'scheduled')}
+                                  className="bg-amber-50 text-amber-600 px-3 py-1.5 rounded-md text-xs font-bold hover:bg-amber-100 border border-amber-200 transition flex items-center gap-1">
+                                  <Square size={14}/> Batalkan Siaga
                                 </button>
                               )}
 

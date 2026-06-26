@@ -190,13 +190,13 @@ export const LiveMonitorPage = () => {
     <AdminLayout headerContent={headerStatsNode}>
       <AudioNotifier violations={violations} />
 
-      <div className="flex h-full relative overflow-hidden">
+      <div className="flex flex-col lg:flex-row h-full relative overflow-hidden">
         {/* Main Area */}
         <div className="flex-1 flex flex-col overflow-hidden">
 
           {/* ── Card Info Ujian ── */}
           {examInfo && (
-            <div className="mx-6 mt-4 mb-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden shrink-0">
+            <div className="mx-2 md:mx-6 mt-4 mb-2 bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden shrink-0">
               <div className="bg-gradient-to-r from-blue-700 to-blue-500 px-5 py-3">
                 <h2 className="text-white font-bold text-lg leading-tight">{examInfo.title}</h2>
                 {examInfo.courseName && examInfo.courseName !== examInfo.title && (
@@ -251,7 +251,7 @@ export const LiveMonitorPage = () => {
           )}
 
           {/* ── Search Bar ── */}
-          <div className="mx-6 mb-3 flex flex-col sm:flex-row gap-3 items-center bg-white p-3 rounded-lg shadow-sm border border-slate-200 shrink-0">
+          <div className="mx-2 md:mx-6 mb-3 flex flex-col sm:flex-row gap-3 items-center bg-white p-3 rounded-lg shadow-sm border border-slate-200 shrink-0">
             <div className="relative flex-1 w-full">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={16} />
               <input
@@ -268,7 +268,7 @@ export const LiveMonitorPage = () => {
           </div>
 
           {/* ── Tabel Mahasiswa ── */}
-          <div className="mx-6 mb-4 bg-white rounded-xl shadow-sm border border-slate-200 flex-1 flex flex-col overflow-hidden">
+          <div className="mx-2 md:mx-6 mb-4 bg-white rounded-xl shadow-sm border border-slate-200 flex-1 flex flex-col overflow-hidden">
             <div className="overflow-auto flex-1">
               <table className="w-full text-left border-collapse min-w-[900px]">
                 <thead className="bg-slate-50 sticky top-0 z-10 shadow-sm">

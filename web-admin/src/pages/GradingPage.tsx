@@ -49,19 +49,35 @@ export const GradingPage = () => {
     const fetchSubmissions = async () => {
       setLoading(true);
       try {
-        const snap = await getDocs(query(collection(db, 'exam_sessions'), where('examId', '==', selectedExamId), where('status', '==', 'completed')));
-        setSubmissions(snap.docs.map(doc => {
-          const d = doc.data();
+        const qSnap = await getDocs(query(collection(db, 'exam_sessions'), where('examId', '==', selectedExamId), where('status', '==', 'completed')));
+        const docs = qSnap.docs.map(d => ({ id: d.id, ...d.data() })) as any[];
+
+        // Ambil juga jawaban dari sub-collection (untuk Android)
+        const submissionsWithSubCollectionAnswers = await Promise.all(docs.map(async (docData) => {
+          let mergedAnswers = { ...(docData.answers || {}) };
+          
+          try {
+            const ansSubQ = await getDocs(collection(db, 'exam_sessions', docData.id, 'answers'));
+            ansSubQ.forEach(ansDoc => {
+              const ansData = ansDoc.data();
+              if (ansData.question_id && ansData.answer) {
+                mergedAnswers[ansData.question_id] = ansData.answer;
+              }
+            });
+          } catch (subErr) {
+            console.warn('Gagal fetch subcollection answers untuk', docData.id, subErr);
+          }
+
           return {
-            id: doc.id,
-            student_name: d.studentName || d.name || d.userId,
-            student_nim: d.nim || d.userId,
-            submitted_at: d.endTime || d.startTime || null,
-            total_score: d.total_score,
-            grading_status: d.grading_status,
-            ...d
+            ...docData,
+            student_name: docData.studentName || docData.name || docData.userId,
+            student_nim: docData.nim || docData.userId,
+            submitted_at: docData.endTime || docData.startTime || null,
+            answers: mergedAnswers
           };
         }));
+
+        setSubmissions(submissionsWithSubCollectionAnswers);
       } catch (err) {
         console.error(err);
       } finally {
@@ -96,11 +112,17 @@ export const GradingPage = () => {
 
         // Bangun daftar jawaban berdasarkan soal ujian
         const ansData: Answer[] = examQuestions.map((q: any, idx: number) => {
-          const key = `q_${idx}`;
-          const answerText = rawAnswers[key] ?? rawAnswers[`${idx}`] ?? rawAnswers[q.nomor?.toString()] ?? '';
-          const saved = gradingData[key] || {};
+          const qId = q.id;
+          const qIndexKey = `q_${idx}`;
+          const qNumberKey = q.nomor?.toString();
+          const rawIndexKey = `${idx}`;
+
+          // Coba ambil jawaban berdasarkan berbagai kemungkinan format key (Android / iOS / Web)
+          const answerText = rawAnswers[qIndexKey] ?? rawAnswers[qId] ?? rawAnswers[rawIndexKey] ?? rawAnswers[qNumberKey] ?? '';
+          const saved = gradingData[qId] || gradingData[qIndexKey] || {};
+          
           return {
-            id: key,
+            id: qId || qIndexKey,
             question_index: idx,
             question_text_snapshot: q.teks_soal || '',
             answer_text: typeof answerText === 'string' ? answerText : JSON.stringify(answerText),

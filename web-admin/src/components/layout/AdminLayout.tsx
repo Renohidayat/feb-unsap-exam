@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { LayoutDashboard, Users, BookOpen, Calendar, Radio, FileCheck, ShieldAlert, Settings, GraduationCap, ClipboardList, BarChart3, AlertTriangle, LogOut, Bell, Clock, CheckCircle2 } from 'lucide-react';
+import { LayoutDashboard, Users, BookOpen, Calendar, Radio, FileCheck, ShieldAlert, Settings, GraduationCap, ClipboardList, BarChart3, AlertTriangle, LogOut, Bell, Clock, CheckCircle2, Menu, X } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
@@ -18,6 +18,7 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
 
   const [notifications, setNotifications] = useState<any[]>([]);
   const [showNotifPopover, setShowNotifPopover] = useState(false);
+  const [isSidebarOpen, setIsSidebarOpen] = useState(false);
 
   const playNotificationSound = () => {
     try {
@@ -160,9 +161,22 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
 
   return (
     <div className="flex h-screen bg-slate-100 overflow-hidden font-sans">
+      {/* Mobile Sidebar Overlay */}
+      {isSidebarOpen && (
+        <div 
+          className="fixed inset-0 bg-slate-900/50 z-20 md:hidden transition-opacity"
+          onClick={() => setIsSidebarOpen(false)}
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-64 bg-white border-r border-slate-200 flex flex-col">
-        <div className="p-5 border-b border-slate-200">
+      <aside className={`
+        fixed md:static inset-y-0 left-0 z-30
+        w-64 bg-white border-r border-slate-200 flex flex-col
+        transform transition-transform duration-300 ease-in-out
+        ${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+      `}>
+        <div className="p-5 border-b border-slate-200 flex justify-between items-center">
           <div className="flex items-center gap-3">
             <div className="w-12 h-12 bg-orange-50 border border-orange-100 rounded-xl flex items-center justify-center shrink-0">
               <img src="/logo_final.png" alt="SIPENA" className="w-10 h-10 object-contain" />
@@ -172,6 +186,13 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
               <span className="text-[#f97316] text-[11px] font-semibold">Exam Portal</span>
             </div>
           </div>
+          {/* Close button for mobile */}
+          <button 
+            className="md:hidden text-slate-500 hover:bg-slate-100 p-2 rounded-lg"
+            onClick={() => setIsSidebarOpen(false)}
+          >
+            <X size={20} />
+          </button>
         </div>
 
 
@@ -218,11 +239,19 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
       </aside>
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col h-screen overflow-hidden">
-        {/* Header */}
-        <header className="h-16 bg-white border-b border-slate-200 flex items-center justify-between px-6 shrink-0 shadow-sm z-10">
-          <div className="flex-1">
-            {headerContent}
+      <div className="flex-1 flex flex-col overflow-hidden bg-slate-50 relative">
+        <header className="bg-white border-b border-slate-200 h-16 flex items-center justify-between px-4 sm:px-8 shrink-0 shadow-sm z-10 relative">
+          <div className="flex items-center gap-3">
+            {/* Hamburger button for mobile */}
+            <button 
+              className="md:hidden p-2 -ml-2 text-slate-500 hover:bg-slate-100 rounded-lg transition-colors"
+              onClick={() => setIsSidebarOpen(true)}
+            >
+              <Menu size={24} />
+            </button>
+            <h2 className="text-xl font-bold text-slate-800 tracking-tight hidden sm:block">
+              {headerContent || 'Admin Panel'}
+            </h2>
           </div>
           <div className="flex items-center gap-4 text-sm text-slate-600">
             <span>{new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'short', year: 'numeric' })}</span>

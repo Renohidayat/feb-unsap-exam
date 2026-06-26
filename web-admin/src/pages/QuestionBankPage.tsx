@@ -4,6 +4,7 @@ import { db } from '../lib/firebase';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { Plus, Edit2, Trash2, X } from 'lucide-react';
+import Swal from 'sweetalert2';
 
 interface Course {
   id: string;
@@ -54,13 +55,18 @@ export const QuestionBankPage = () => {
     try {
       // Fetch Courses
       const courseSnap = await getDocs(query(collection(db, 'courses')));
-      let courseData = courseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as { id: string; course_name: string; course_code: string; [key: string]: any }));
+      const allCourses = courseSnap.docs.map(doc => ({ id: doc.id, ...doc.data() } as { id: string; course_name: string; course_code: string; [key: string]: any }));
+      
+      let courseData = allCourses;
       if (profile?.role === 'dosen') {
-        courseData = courseData.filter((c: any) => 
+        courseData = allCourses.filter((c: any) => 
           c.lecturer_uid === profile.uid || 
-          (c.lecturer_uids && Array.isArray(c.lecturer_uids) && c.lecturer_uids.includes(profile.uid))
+          c.lecturer_name === profile.name ||
+          (c.lecturer_uids && Array.isArray(c.lecturer_uids) && c.lecturer_uids.includes(profile.uid)) ||
+          (c.lecturer_names && Array.isArray(c.lecturer_names) && c.lecturer_names.includes(profile.name))
         );
       }
+      
       const finalCourses = courseData.map(c => ({ id: c.id, course_name: c.course_name, course_code: c.course_code }));
       setCourses(finalCourses);
       
@@ -130,7 +136,7 @@ export const QuestionBankPage = () => {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.course_id) {
-      alert("Pilih mata kuliah terlebih dahulu");
+      Swal.fire('Perhatian', 'Pilih mata kuliah terlebih dahulu', 'warning');
       return;
     }
     
@@ -158,17 +164,30 @@ export const QuestionBankPage = () => {
       fetchData();
     } catch (err) {
       console.error(err);
-      alert('Gagal menyimpan data');
+      Swal.fire('Gagal', 'Gagal menyimpan data', 'error');
     }
   };
 
   const handleDelete = async (id: string) => {
-    if (window.confirm('Hapus soal ini?')) {
+    const result = await Swal.fire({
+      title: 'Hapus Soal?',
+      text: 'Soal ujian yang dihapus tidak dapat dikembalikan.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonColor: '#ef4444',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Ya, Hapus',
+      cancelButtonText: 'Batal'
+    });
+
+    if (result.isConfirmed) {
       try {
         await deleteDoc(doc(db, 'question_banks', id));
         fetchData();
+        Swal.fire('Terhapus!', 'Soal berhasil dihapus.', 'success');
       } catch (err) {
         console.error(err);
+        Swal.fire('Gagal', 'Gagal menghapus data', 'error');
       }
     }
   };

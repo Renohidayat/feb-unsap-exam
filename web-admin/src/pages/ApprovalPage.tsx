@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/layout/AdminLayout';
 import { CheckCircle2, XCircle, Eye, Loader2, X, Clock, BookOpen, Users, Calendar, FileText, AlertTriangle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { createNotification } from '../lib/notifications';
+import Swal from 'sweetalert2';
 
 type FilterStatus = 'menunggu_approval' | 'scheduled' | 'ditolak' | 'all';
 
@@ -37,7 +38,18 @@ export const ApprovalPage = () => {
   }, [filterStatus, profile]);
 
   const handleApprove = async (id: string) => {
-    if (!window.confirm('Yakin menyetujui soal ujian ini? Admin Fakultas perlu assign ruangan & pengawas sebelum sesi dimulai.')) return;
+    const result = await Swal.fire({
+      title: 'Yakin menyetujui soal ujian ini?',
+      text: 'Admin Fakultas perlu assign ruangan & pengawas sebelum sesi dimulai.',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#059669',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Ya, Setujui',
+      cancelButtonText: 'Batal'
+    });
+    if (!result.isConfirmed) return;
+
     setActionLoading(id);
     try {
       await updateDoc(doc(db, 'exams', id), {
@@ -60,11 +72,12 @@ export const ApprovalPage = () => {
           actionLink: '/approval-soal'
         });
       }
-    } catch { alert('Gagal menyetujui'); } finally { setActionLoading(null); }
+      Swal.fire('Berhasil', 'Ujian telah disetujui', 'success');
+    } catch { Swal.fire('Gagal', 'Gagal menyetujui', 'error'); } finally { setActionLoading(null); }
   };
 
   const handleReject = async (id: string) => {
-    if (!rejectReason.trim()) return alert('Catatan penolakan harus diisi.');
+    if (!rejectReason.trim()) return Swal.fire('Perhatian', 'Catatan penolakan harus diisi.', 'warning');
     setActionLoading(id);
     try {
       await updateDoc(doc(db, 'exams', id), { status: 'ditolak', catatan_penolakan: rejectReason, rejected_by: profile?.uid, rejected_by_name: profile?.name || '', rejected_at: Timestamp.now() });
@@ -83,15 +96,27 @@ export const ApprovalPage = () => {
       }
 
       setRejectModal(null); setRejectReason('');
-    } catch { alert('Gagal menolak'); } finally { setActionLoading(null); }
+      Swal.fire('Berhasil', 'Ujian telah ditolak', 'success');
+    } catch { Swal.fire('Gagal', 'Gagal menolak', 'error'); } finally { setActionLoading(null); }
   };
 
   const handleRevisi = async (id: string) => {
-    if (!window.confirm('Kembalikan ke status Menunggu Review?')) return;
+    const result = await Swal.fire({
+      title: 'Kembalikan ke status Menunggu Review?',
+      icon: 'question',
+      showCancelButton: true,
+      confirmButtonColor: '#d97706',
+      cancelButtonColor: '#94a3b8',
+      confirmButtonText: 'Ya, Kembalikan',
+      cancelButtonText: 'Batal'
+    });
+    if (!result.isConfirmed) return;
+
     setActionLoading(id);
     try {
       await updateDoc(doc(db, 'exams', id), { status: 'menunggu_approval', catatan_penolakan: null, approved_by: null, approved_at: null });
-    } catch { alert('Gagal'); } finally { setActionLoading(null); }
+      Swal.fire('Berhasil', 'Status ujian dikembalikan', 'success');
+    } catch { Swal.fire('Gagal', 'Gagal mengubah status', 'error'); } finally { setActionLoading(null); }
   };
 
   const totalBobot = (e: any) => (e.questions || []).reduce((a: number, q: any) => a + (Number(q.bobot) || 0), 0);

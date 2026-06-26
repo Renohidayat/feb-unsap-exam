@@ -38,7 +38,12 @@ export const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           const userSnap = await getDoc(userDocRef);
 
           if (userSnap.exists()) {
-            setProfile({ uid: firebaseUser.uid, ...userSnap.data() } as UserProfile);
+            const data = userSnap.data();
+            setProfile({ 
+              uid: firebaseUser.uid, 
+              ...data,
+              name: data.name || data.full_name || 'Tanpa Nama'
+            } as UserProfile);
           } else {
             console.warn("User profile not found in Firestore");
             setProfile(null);

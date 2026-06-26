@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { ChevronRight, ChevronLeft, Trash2, ArrowUp, ArrowDown, Send, ImagePlus, X, Loader } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import Swal from 'sweetalert2';
 import { createNotification } from '../lib/notifications';
 
 // === KONFIGURASI CLOUDINARY ===
@@ -87,8 +88,15 @@ export const ExamFormPage = () => {
     sks: '',
     sifat_ujian: 'Tutup Buku',
     max_violations: 3,
-    catatan_dosen: ''
+    catatan_dosen: '',
+    lecturer_name: ''
   });
+
+  useEffect(() => {
+    if (profile?.name && !info.lecturer_name) {
+      setInfo(prev => ({ ...prev, lecturer_name: profile.name }));
+    }
+  }, [profile]);
 
   // Step 2: Questions
   const [questions, setQuestions] = useState<Question[]>([]);
@@ -102,10 +110,12 @@ export const ExamFormPage = () => {
         const snap = await getDocs(q);
         const allCourses = snap.docs.map(d => ({ id: d.id, ...d.data() }));
         if (profile?.role === 'dosen') {
-          setCourses(allCourses.filter((c: any) => 
-            c.lecturer_uid === profile.uid || 
+          setCourses(allCourses.filter((c: any) =>
+            c.lecturer_uid === profile.uid ||
+            c.lecturer_name === profile.name ||
             (c.lecturer_uids && Array.isArray(c.lecturer_uids) && c.lecturer_uids.includes(profile.uid)) ||
-            (c.classes && Array.isArray(c.classes) && c.classes.some((cls:any) => cls.lecturer_uid === profile.uid || cls.lecturer_name === profile.name))
+            (c.lecturer_names && Array.isArray(c.lecturer_names) && c.lecturer_names.includes(profile.name)) ||
+            (c.classes && Array.isArray(c.classes) && c.classes.some((cls: any) => cls.lecturer_uid === profile.uid || cls.lecturer_name === profile.name))
           ));
         } else {
           setCourses(allCourses);
@@ -128,15 +138,15 @@ export const ExamFormPage = () => {
 
   const handleNextStep1 = () => {
     if (!info.course_id || !info.title || !info.start_time || info.kelas.length === 0 || !info.prodi) {
-      alert("Harap lengkapi semua info ujian yang wajib diisi.");
+      Swal.fire('Data Belum Lengkap', 'Harap lengkapi semua informasi ujian yang wajib diisi (Mata Kuliah, Program Studi, Kelas, dan Waktu).', 'warning');
       return;
     }
     setStep(2);
   };
 
   const handleNextStep2 = () => {
-    if (questions.length === 0) return alert("Belum ada soal dibuat.");
-    if (totalWeight !== 100) return alert(`Total bobot harus 100 (saat ini ${totalWeight}).`);
+    if (questions.length === 0) return Swal.fire('Belum Ada Soal', 'Silakan buat minimal satu soal terlebih dahulu.', 'warning');
+    if (totalWeight !== 100) return Swal.fire('Bobot Tidak Valid', `Total bobot soal harus tepat 100 (saat ini ${totalWeight}). Silakan sesuaikan bobot setiap soal.`, 'error');
     setStep(3);
   };
 
@@ -190,9 +200,9 @@ export const ExamFormPage = () => {
       const endTimestamp = Timestamp.fromDate(new Date(new Date(info.start_time).getTime() + info.duration_minutes * 60000));
 
       const batch = writeBatch(db);
-      
+
       const examRef = doc(collection(db, 'exams'));
-      
+
       const examData = {
         title: info.title,
         course_id: info.course_id,
@@ -225,7 +235,7 @@ export const ExamFormPage = () => {
         })),
         created_at: Timestamp.now()
       };
-      
+
       batch.set(examRef, examData);
 
       // Save to question banks
@@ -258,11 +268,17 @@ export const ExamFormPage = () => {
         actionLink: '/approval-soal'
       });
 
-      alert("Berhasil dikirim ke Admin Fakultas untuk persetujuan!");
+      await Swal.fire({
+        title: 'Berhasil!',
+        text: 'Soal ujian telah dikirim ke Admin Fakultas untuk direview.',
+        icon: 'success',
+        timer: 2000,
+        showConfirmButton: false
+      });
       navigate('/jadwal-ujian');
     } catch (e) {
       console.error(e);
-      alert("Gagal menyimpan ujian.");
+      Swal.fire('Gagal', 'Terjadi kesalahan saat menyimpan data ujian.', 'error');
     } finally {
       setSaving(false);
     }
@@ -313,7 +329,7 @@ export const ExamFormPage = () => {
                       <select className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]"
                         value={info.course_id} onChange={e => {
                           const c = courses.find(x => x.id === e.target.value);
-                          const newProdi = c?.jurusan || info.prodi;
+                          const newProdi = c?.jurusan || c?.prodi || info.prodi;
                           const isS2 = /magister|pasca|\bMM\b/i.test(newProdi);
                           setInfo({
                             ...info,
@@ -325,6 +341,7 @@ export const ExamFormPage = () => {
                             jenjang: isS2 ? 'S2' : 'S1',
                             kelas: [],
                             angkatanInput: '',
+                            lecturer_name: c?.lecturer_name || profile?.name || '',
                           });
                         }}>
                         <option value="">Pilih Mata Kuliah</option>
@@ -340,7 +357,7 @@ export const ExamFormPage = () => {
                         value={info.prodi} onChange={e => {
                           const val = e.target.value;
                           const isS2 = /magister|pasca|\bMM\b/i.test(val);
-                          setInfo({...info, prodi: val, jenjang: isS2 ? 'S2' : 'S1', kelas: [], angkatanInput: ''});
+                          setInfo({ ...info, prodi: val, jenjang: isS2 ? 'S2' : 'S1', kelas: [], angkatanInput: '' });
                         }} />
                     </div>
                     <div className="col-span-2">
@@ -354,8 +371,8 @@ export const ExamFormPage = () => {
                               {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(k => (
                                 <label key={k} className="flex items-center gap-1.5 text-sm">
                                   <input type="checkbox" checked={info.kelas.includes(k)} onChange={e => {
-                                    if (e.target.checked) setInfo({...info, kelas: [...info.kelas, k]});
-                                    else setInfo({...info, kelas: info.kelas.filter(x => x !== k)});
+                                    if (e.target.checked) setInfo({ ...info, kelas: [...info.kelas, k] });
+                                    else setInfo({ ...info, kelas: info.kelas.filter(x => x !== k) });
                                   }} /> {k}
                                 </label>
                               ))}
@@ -365,11 +382,11 @@ export const ExamFormPage = () => {
                           <div>
                             <p className="text-xs text-slate-500 mb-1 font-medium">Konsentrasi</p>
                             <div className="flex flex-wrap gap-3">
-                              {['PMS 1','PMS 2','MSDM 1','MSDM 2','KEU 1','KEU 2','OPR 1','OPR 2'].map(k => (
+                              {['PMS 1', 'PMS 2', 'MSDM 1', 'MSDM 2', 'KEU 1', 'KEU 2', 'OPR 1', 'OPR 2'].map(k => (
                                 <label key={k} className="flex items-center gap-1.5 text-sm">
                                   <input type="checkbox" checked={info.kelas.includes(k)} onChange={e => {
-                                    if (e.target.checked) setInfo({...info, kelas: [...info.kelas, k]});
-                                    else setInfo({...info, kelas: info.kelas.filter(x => x !== k)});
+                                    if (e.target.checked) setInfo({ ...info, kelas: [...info.kelas, k] });
+                                    else setInfo({ ...info, kelas: info.kelas.filter(x => x !== k) });
                                   }} />
                                   <span title={k === 'PMS 1' || k === 'PMS 2' ? 'Pemasaran' : k.startsWith('MSDM') ? 'Manajemen SDM' : k.startsWith('KEU') ? 'Keuangan' : 'Operasional'}>{k}</span>
                                 </label>
@@ -391,16 +408,15 @@ export const ExamFormPage = () => {
                                   type="button"
                                   onClick={() => {
                                     if (info.kelas.includes(label)) {
-                                      setInfo({...info, kelas: info.kelas.filter(k => k !== label)});
+                                      setInfo({ ...info, kelas: info.kelas.filter(k => k !== label) });
                                     } else {
-                                      setInfo({...info, kelas: [...info.kelas, label]});
+                                      setInfo({ ...info, kelas: [...info.kelas, label] });
                                     }
                                   }}
-                                  className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition ${
-                                    info.kelas.includes(label)
+                                  className={`px-3 py-1.5 rounded-lg text-sm font-medium border transition ${info.kelas.includes(label)
                                       ? 'bg-[#aa3bff] text-white border-[#aa3bff]'
                                       : 'bg-white text-slate-600 border-slate-200 hover:border-[#aa3bff]'
-                                  }`}
+                                    }`}
                                 >
                                   Angkatan {ang}
                                 </button>
@@ -413,13 +429,13 @@ export const ExamFormPage = () => {
                               className="flex-1 p-2 border rounded-lg outline-none focus:border-[#aa3bff] text-sm"
                               placeholder="Ketik angkatan lain, misal: Manajemen Angkatan 14"
                               value={info.angkatanInput}
-                              onChange={e => setInfo({...info, angkatanInput: e.target.value})}
+                              onChange={e => setInfo({ ...info, angkatanInput: e.target.value })}
                               onKeyDown={e => {
                                 if (e.key === 'Enter' && info.angkatanInput.trim()) {
                                   e.preventDefault();
                                   const val = info.angkatanInput.trim();
                                   if (!info.kelas.includes(val)) {
-                                    setInfo({...info, kelas: [...info.kelas, val], angkatanInput: ''});
+                                    setInfo({ ...info, kelas: [...info.kelas, val], angkatanInput: '' });
                                   }
                                 }
                               }}
@@ -429,7 +445,7 @@ export const ExamFormPage = () => {
                               onClick={() => {
                                 const val = info.angkatanInput.trim();
                                 if (val && !info.kelas.includes(val)) {
-                                  setInfo({...info, kelas: [...info.kelas, val], angkatanInput: ''});
+                                  setInfo({ ...info, kelas: [...info.kelas, val], angkatanInput: '' });
                                 }
                               }}
                               className="px-4 py-2 bg-slate-700 text-white rounded-lg text-sm font-medium hover:bg-slate-600"
@@ -441,7 +457,7 @@ export const ExamFormPage = () => {
                               {info.kelas.map(k => (
                                 <span key={k} className="flex items-center gap-1 bg-[#aa3bff]/10 text-[#aa3bff] text-xs font-medium px-2 py-1 rounded-full">
                                   {k}
-                                  <button type="button" onClick={() => setInfo({...info, kelas: info.kelas.filter(x => x !== k)})} className="ml-1 hover:text-red-500">&times;</button>
+                                  <button type="button" onClick={() => setInfo({ ...info, kelas: info.kelas.filter(x => x !== k) })} className="ml-1 hover:text-red-500">&times;</button>
                                 </span>
                               ))}
                             </div>
@@ -466,14 +482,14 @@ export const ExamFormPage = () => {
                     <div>
                       <label className="block text-sm font-medium mb-1">Hari / Tanggal & Waktu *</label>
                       <input type="datetime-local" className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]"
-                        value={info.start_time} onChange={e => setInfo({...info, start_time: e.target.value})} />
+                        value={info.start_time} onChange={e => setInfo({ ...info, start_time: e.target.value })} />
                     </div>
 
                     {/* Waktu Selesai / SKS */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Durasi (Menit) *</label>
                       <input type="number" min={10} className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]"
-                        value={info.duration_minutes} onChange={e => setInfo({...info, duration_minutes: Number(e.target.value)})} />
+                        value={info.duration_minutes} onChange={e => setInfo({ ...info, duration_minutes: Number(e.target.value) })} />
                     </div>
                     <div>
                       <label className="block text-sm font-medium mb-1">Jam Selesai / SKS</label>
@@ -481,15 +497,27 @@ export const ExamFormPage = () => {
                         <div className="flex-1 p-2 border rounded-lg bg-slate-50 text-slate-500 text-sm">{calculateEndTime()}</div>
                         <input className="w-20 p-2 border rounded-lg outline-none focus:border-[#aa3bff] text-sm"
                           placeholder="SKS"
-                          value={info.sks} onChange={e => setInfo({...info, sks: e.target.value})} />
+                          value={info.sks} onChange={e => setInfo({ ...info, sks: e.target.value })} />
                       </div>
+                    </div>
+
+                    {/* Nama Dosen Pengampu */}
+                    <div className="sm:col-span-2">
+                      <label className="block text-sm font-medium mb-1">Dosen Pengampu *</label>
+                      <input
+                        className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]"
+                        placeholder="Masukkan nama lengkap dosen beserta gelar"
+                        value={info.lecturer_name}
+                        onChange={e => setInfo({ ...info, lecturer_name: e.target.value })}
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">Nama ini akan muncul di layar konfirmasi ujian mahasiswa.</p>
                     </div>
 
                     {/* Sifat Ujian */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Sifat Ujian</label>
                       <select className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]"
-                        value={info.sifat_ujian} onChange={e => setInfo({...info, sifat_ujian: e.target.value})}>
+                        value={info.sifat_ujian} onChange={e => setInfo({ ...info, sifat_ujian: e.target.value })}>
                         <option value="Tutup Buku">Tutup Buku</option>
                         <option value="Buka Buku">Buka Buku</option>
                         <option value="Take Home">Take Home</option>
@@ -501,21 +529,21 @@ export const ExamFormPage = () => {
                     <div className="col-span-2">
                       <label className="block text-sm font-medium mb-1">Judul Ujian *</label>
                       <input className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]"
-                        value={info.title} onChange={e => setInfo({...info, title: e.target.value})} />
+                        value={info.title} onChange={e => setInfo({ ...info, title: e.target.value })} />
                     </div>
 
                     {/* Max Pelanggaran */}
                     <div>
                       <label className="block text-sm font-medium mb-1">Max Pelanggaran (Auto-Kill)</label>
                       <input type="number" min={1} className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]"
-                        value={info.max_violations} onChange={e => setInfo({...info, max_violations: Number(e.target.value)})} />
+                        value={info.max_violations} onChange={e => setInfo({ ...info, max_violations: Number(e.target.value) })} />
                     </div>
 
                     {/* Catatan */}
                     <div className="col-span-2">
                       <label className="block text-sm font-medium mb-1">Catatan untuk Admin (Opsional)</label>
                       <textarea className="w-full p-2 border rounded-lg outline-none focus:border-[#aa3bff]" rows={2}
-                        value={info.catatan_dosen} onChange={e => setInfo({...info, catatan_dosen: e.target.value})} />
+                        value={info.catatan_dosen} onChange={e => setInfo({ ...info, catatan_dosen: e.target.value })} />
                     </div>
                   </div>
                 </div>
@@ -530,7 +558,7 @@ export const ExamFormPage = () => {
                       Total Bobot: {totalWeight} / 100 {totalWeight === 100 && '✅'}
                     </div>
                   </div>
-                  
+
                   <div className="flex gap-2 mb-4 justify-between items-center">
                     <div className="flex gap-2">
                       <button onClick={() => handleAddQuestion('pilgan')} className="px-3 py-1.5 bg-blue-50 text-blue-600 rounded font-medium text-sm hover:bg-blue-100">+ Pilihan Ganda</button>
@@ -550,14 +578,14 @@ export const ExamFormPage = () => {
                             <label className="text-xs font-bold">Bobot:</label>
                             <input type="number" min={1} max={100} className="w-16 p-1 text-sm border rounded" value={q.bobot} onChange={e => updateQuestion(q.id, { bobot: e.target.value === '' ? '' : parseInt(e.target.value) || 0 })} />
                             <div className="flex flex-col ml-2 border-l pl-2">
-                              <button onClick={() => moveQuestion(i, 'up')} className="text-slate-400 hover:text-slate-700"><ArrowUp size={14}/></button>
-                              <button onClick={() => moveQuestion(i, 'down')} className="text-slate-400 hover:text-slate-700"><ArrowDown size={14}/></button>
+                              <button onClick={() => moveQuestion(i, 'up')} className="text-slate-400 hover:text-slate-700"><ArrowUp size={14} /></button>
+                              <button onClick={() => moveQuestion(i, 'down')} className="text-slate-400 hover:text-slate-700"><ArrowDown size={14} /></button>
                             </div>
-                            <button onClick={() => removeQuestion(q.id)} className="text-red-400 hover:text-red-600 ml-2"><Trash2 size={16}/></button>
+                            <button onClick={() => removeQuestion(q.id)} className="text-red-400 hover:text-red-600 ml-2"><Trash2 size={16} /></button>
                           </div>
                         </div>
 
-                        <textarea placeholder="Teks pertanyaan..." rows={2} className="w-full p-2 mb-3 border rounded text-sm outline-none focus:border-[#aa3bff]" 
+                        <textarea placeholder="Teks pertanyaan..." rows={2} className="w-full p-2 mb-3 border rounded text-sm outline-none focus:border-[#aa3bff]"
                           value={q.teks_soal} onChange={e => updateQuestion(q.id, { teks_soal: e.target.value })} />
 
                         {/* ── Upload Gambar Soal (semua tipe) ── */}
@@ -569,11 +597,11 @@ export const ExamFormPage = () => {
                                 type="button"
                                 onClick={() => updateQuestion(q.id, { gambar_url: undefined })}
                                 className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center hover:bg-red-600"
-                              ><X size={12}/></button>
+                              ><X size={12} /></button>
                             </div>
                           ) : (
                             <label className={`flex items-center gap-2 px-3 py-1.5 border border-dashed border-slate-300 rounded-lg cursor-pointer text-sm text-slate-500 hover:border-[#aa3bff] hover:text-[#aa3bff] w-fit ${q.gambar_uploading ? 'opacity-50 pointer-events-none' : ''}`}>
-                              {q.gambar_uploading ? <Loader size={14} className="animate-spin"/> : <ImagePlus size={14}/>}
+                              {q.gambar_uploading ? <Loader size={14} className="animate-spin" /> : <ImagePlus size={14} />}
                               {q.gambar_uploading ? 'Mengupload...' : 'Tambah Gambar'}
                               <input
                                 type="file"
@@ -585,7 +613,7 @@ export const ExamFormPage = () => {
                                   updateQuestion(q.id, { gambar_uploading: true });
                                   const url = await uploadToCloudinary(file);
                                   updateQuestion(q.id, { gambar_url: url ?? undefined, gambar_uploading: false });
-                                  if (!url) alert('Gagal upload gambar. Periksa konfigurasi Cloudinary.');
+                                  if (!url) Swal.fire('Upload Gagal', 'Gagal mengunggah gambar. Periksa koneksi atau konfigurasi.', 'error');
                                 }}
                               />
                             </label>
@@ -594,7 +622,7 @@ export const ExamFormPage = () => {
 
                         {q.tipe === 'pilgan' && (
                           <div className="grid grid-cols-2 gap-2 text-sm">
-                            {['a','b','c','d'].map(opt => (
+                            {['a', 'b', 'c', 'd'].map(opt => (
                               <div key={opt} className="flex items-center gap-2">
                                 <span className="uppercase font-bold text-slate-500 w-5">{opt}.</span>
                                 <input className="flex-1 p-1 border rounded" placeholder={`Pilihan ${opt}`} value={q.pilihan?.[opt as keyof typeof q.pilihan]} onChange={e => updateQuestion(q.id, { pilihan: { ...q.pilihan, [opt]: e.target.value } as any })} />
@@ -656,12 +684,12 @@ export const ExamFormPage = () => {
         {/* Wizard Footer */}
         <div className="mt-6 flex justify-between items-center bg-white p-4 rounded-xl shadow-sm border border-slate-200">
           {step > 1 ? (
-            <button onClick={() => setStep(step - 1)} className="px-6 py-2 border rounded-lg font-bold flex items-center gap-2 hover:bg-slate-50 text-slate-700"><ChevronLeft size={18}/> Kembali</button>
+            <button onClick={() => setStep(step - 1)} className="px-6 py-2 border rounded-lg font-bold flex items-center gap-2 hover:bg-slate-50 text-slate-700"><ChevronLeft size={18} /> Kembali</button>
           ) : <div></div>}
-          
-          {step === 1 && <button onClick={handleNextStep1} className="px-6 py-2 bg-[#aa3bff] text-white rounded-lg font-bold flex items-center gap-2 hover:bg-[#9024e6]">Selanjutnya <ChevronRight size={18}/></button>}
-          {step === 2 && <button onClick={handleNextStep2} className="px-6 py-2 bg-[#aa3bff] text-white rounded-lg font-bold flex items-center gap-2 hover:bg-[#9024e6]">Review <ChevronRight size={18}/></button>}
-          {step === 3 && <button onClick={handleSubmit} disabled={saving} className="px-8 py-2 bg-emerald-600 text-white rounded-lg font-bold flex items-center gap-2 hover:bg-emerald-700 disabled:opacity-50">{saving ? 'Mengirim...' : 'Kirim ke Admin Fakultas'} <Send size={18}/></button>}
+
+          {step === 1 && <button onClick={handleNextStep1} className="px-6 py-2 bg-[#aa3bff] text-white rounded-lg font-bold flex items-center gap-2 hover:bg-[#9024e6]">Selanjutnya <ChevronRight size={18} /></button>}
+          {step === 2 && <button onClick={handleNextStep2} className="px-6 py-2 bg-[#aa3bff] text-white rounded-lg font-bold flex items-center gap-2 hover:bg-[#9024e6]">Review <ChevronRight size={18} /></button>}
+          {step === 3 && <button onClick={handleSubmit} disabled={saving} className="px-8 py-2 bg-emerald-600 text-white rounded-lg font-bold flex items-center gap-2 hover:bg-emerald-700 disabled:opacity-50">{saving ? 'Mengirim...' : 'Kirim ke Admin Fakultas'} <Send size={18} /></button>}
         </div>
       </div>
 

@@ -197,7 +197,7 @@ export async function render() {
             if (_activeFilter === 'Semua') {
                 return true;
             } else if (_activeFilter === 'Hari Ini') {
-                return !isCompleted;
+                return now >= new Date(startTime.getTime() - TOLERANSI_MENIT * 60000) && !isCompleted;
             } else if (_activeFilter === 'Mendatang') {
                 return now < new Date(startTime.getTime() - TOLERANSI_MENIT * 60000) && !isCompleted;
             } else if (_activeFilter === 'Selesai') {
@@ -241,7 +241,8 @@ export async function render() {
             const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
             const toleranceEnd = new Date(startTime.getTime() + TOLERANSI_MENIT * 60000);
             
-            const canStart = exam.status === 'active' && now >= startTime && now < endTime;
+            const isActive = exam.status === 'active';
+            const canStart = isActive && now >= new Date(startTime.getTime() - TOLERANSI_MENIT * 60000) && now < endTime;
             const isLate = canStart && now > toleranceEnd;
             const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime;
 
@@ -256,7 +257,7 @@ export async function render() {
                 btnClass = 'btn-secondary';
                 btnBgOverride = 'background: #cbd5e1 !important; color: #94a3b8 !important; border-color: #cbd5e1 !important;';
             } else if (!canStart) {
-                btnText = 'Belum Dimulai';
+                btnText = now < new Date(startTime.getTime() - TOLERANSI_MENIT * 60000) ? 'Belum Waktunya' : 'Menunggu Dimulai';
                 btnDisabled = true;
                 btnClass = 'btn-secondary';
                 btnBgOverride = 'background: #cbd5e1 !important; color: #94a3b8 !important; border-color: #cbd5e1 !important;';
@@ -270,14 +271,17 @@ export async function render() {
                 statusBadge = '<span style="background:#f1f5f9; color:#64748b; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Selesai</span>';
             } else if (canStart) {
                 statusBadge = '<span style="background:#e8f5e9; color:#10b981; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Berlangsung</span>';
+            } else if (now < new Date(startTime.getTime() - TOLERANSI_MENIT * 60000)) {
+                statusBadge = '<span style="background:#fef3c7; color:#d97706; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Mendatang</span>';
             } else {
-                statusBadge = '<span style="background:#fef3c7; color:#d97706; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Scheduled</span>';
+                statusBadge = '<span style="background:#fef3c7; color:#d97706; padding:4px 10px; border-radius:20px; font-size:10.5px; font-weight:700; letter-spacing:0.5px; text-transform:uppercase;">Menunggu</span>';
             }
 
             const tingkat = exam.tingkat || buildTingkat(exam.semester);
             const prodi = exam.jurusan || exam.prodi || '-';
             const sifat = exam.sifat_ujian || 'Tutup Buku';
             const dosen = exam.lecturer_name || '-';
+            const pengawas = exam.supervisor_name || 'Belum Ditentukan';
             const sks = exam.sks || '-';
             const kelas = Array.isArray(exam.kelas) ? exam.kelas.join(', ') : (exam.kelas || '-');
 
@@ -299,7 +303,8 @@ export async function render() {
                         <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Hari/Tanggal</span><strong>${formatHari(startTime)}</strong></div>
                         <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Waktu/SKS</span><strong>${formatWaktu(startTime, exam.duration_minutes)} / ${sks} SKS</strong></div>
                         <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Sifat Ujian</span><strong>${sifat}</strong></div>
-                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Dosen</span><strong>${dosen}</strong></div>
+                        <div><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Dosen Pengampu</span><strong>${dosen}</strong></div>
+                        <div style="grid-column: 1 / -1;"><span style="color:#64748b; font-size:11px; font-weight:500; display:block; margin-bottom:1px;">Dosen Pengawas Ruangan</span><strong>${pengawas}</strong></div>
                     </div>
                 </div>
                 <button class="btn start-exam-btn ${btnClass}"
@@ -327,6 +332,7 @@ export async function render() {
                     startTime: startTime.toISOString(),
                     sifatUjian: sifat,
                     dosenName: dosen,
+                    supervisorName: pengawas,
                     kelas: kelas,
                 };
 
@@ -349,12 +355,11 @@ export async function render() {
         try {
             const now = new Date();
             const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-            const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59);
+            const fetchStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000); // 7 hari lalu
 
             const q = query(
                 collection(db, 'exams'),
-                where('start_time', '>=', Timestamp.fromDate(todayStart)),
-                where('start_time', '<=', Timestamp.fromDate(todayEnd))
+                where('start_time', '>=', Timestamp.fromDate(fetchStart))
             );
             const snap = await getDocs(q);
 
@@ -366,11 +371,21 @@ export async function render() {
             // Filter exams based on student profile
             _allExams = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(exam => {
                 const status = exam.status || '';
-                if (status !== 'active' && status !== 'scheduled') return false;
+                if (status !== 'active' && status !== 'scheduled' && status !== 'completed' && status !== 'ended' && status !== 'standby') return false;
 
                 // Filter prodi/jurusan
+                const studentJurusanFixed = (profile.jurusan || profile.prodi || '').toLowerCase().trim();
                 const examJurusan = (exam.jurusan || exam.prodi || '').toLowerCase().trim();
-                if (examJurusan && studentJurusan && examJurusan !== studentJurusan) return false;
+                
+                if (examJurusan && studentJurusanFixed) {
+                    if (isS2) {
+                        if (!examJurusan.includes('magister') && !examJurusan.includes('pasca') && !examJurusan.includes('s2')) {
+                            return false;
+                        }
+                    } else if (examJurusan !== studentJurusanFixed && !examJurusan.includes(studentJurusanFixed) && !studentJurusanFixed.includes(examJurusan)) {
+                        return false;
+                    }
+                }
 
                 // Filter semester (skip S2)
                 if (!isS2 && studentSemester > 0) {
@@ -381,9 +396,22 @@ export async function render() {
                 // Filter kelas
                 if (studentKelas) {
                     const examKelas = Array.isArray(exam.kelas)
-                        ? exam.kelas.map(k => k.trim().toUpperCase())
+                        ? exam.kelas.map(k => String(k).trim().toUpperCase())
                         : [String(exam.kelas || '').trim().toUpperCase()];
-                    if (examKelas.length > 0 && !examKelas.includes(studentKelas)) return false;
+                    
+                    let classMatch = false;
+                    for (let ek of examKelas) {
+                        if (!ek) continue;
+                        if (studentKelas === ek || 
+                            studentKelas.includes(' ' + ek) || 
+                            studentKelas.endsWith('-' + ek) || 
+                            studentKelas.endsWith(ek) ||
+                            ek.includes(studentKelas)) {
+                            classMatch = true;
+                            break;
+                        }
+                    }
+                    if (examKelas.length > 0 && !classMatch) return false;
                 }
 
                 return true;

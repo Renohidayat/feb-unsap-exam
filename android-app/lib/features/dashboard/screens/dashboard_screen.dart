@@ -217,10 +217,11 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     // Cache streams to prevent flickering (ConnectionState.waiting reset) on filter state changes
     if (_examsStream == null || _cachedDate == null || _cachedDate!.day != today.day) {
       _cachedDate = today;
+      // Tarik data ujian dari 7 hari ke belakang (agar history Selesai tetap ada) hingga masa depan tak terbatas
+      final fetchStart = todayStart.subtract(const Duration(days: 7));
       _examsStream = FirebaseFirestore.instance
           .collection('exams')
-          .where('start_time', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
-          .where('start_time', isLessThanOrEqualTo: Timestamp.fromDate(todayEnd))
+          .where('start_time', isGreaterThanOrEqualTo: Timestamp.fromDate(fetchStart))
           .snapshots();
     }
 
@@ -254,14 +255,22 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
           final filteredExams = allExamsDocs.where((doc) {
             final data = doc.data() as Map<String, dynamic>;
             final status = data['status'] as String? ?? '';
-            if (status != 'active' && status != 'completed' && status != 'ended') {
+            // Tampilkan ujian yang aktif, selesai, standby, atau sudah dijadwalkan ruangannya
+            if (status != 'active' && status != 'completed' && status != 'ended' && status != 'scheduled' && status != 'standby') {
               return false;
             }
 
             final examJurusan = (data['jurusan'] as String?)?.toLowerCase().trim() ??
                 (data['prodi'] as String?)?.toLowerCase().trim() ?? '';
-            if (examJurusan.isNotEmpty && studentJurusan.isNotEmpty && examJurusan != studentJurusan) {
-              return false;
+            
+            if (examJurusan.isNotEmpty && studentJurusan.isNotEmpty) {
+               if (isS2) {
+                  if (!examJurusan.contains('magister') && !examJurusan.contains('pasca') && !examJurusan.contains('s2')) {
+                    return false;
+                  }
+               } else if (examJurusan != studentJurusan && !examJurusan.contains(studentJurusan) && !studentJurusan.contains(examJurusan)) {
+                  return false;
+               }
             }
 
             if (!isS2) {
@@ -271,18 +280,33 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
               }
             }
 
-            if (studentKelas.isEmpty) return true;
-            final studentKelasNorm = studentKelas.trim().toUpperCase();
-            final examKelasRaw = data['kelas'];
-            bool kelasMatch = false;
-            if (examKelasRaw is List) {
-              kelasMatch = examKelasRaw
-                  .map((k) => k.toString().trim().toUpperCase())
-                  .contains(studentKelasNorm);
-            } else if (examKelasRaw is String) {
-              kelasMatch = examKelasRaw.trim().toUpperCase() == studentKelasNorm;
+            if (studentKelas.isNotEmpty) {
+              final studentKelasNorm = studentKelas.trim().toUpperCase();
+              final examKelasRaw = data['kelas'];
+              bool kelasMatch = false;
+              List<String> ekList = [];
+              if (examKelasRaw is List) {
+                ekList = examKelasRaw.map((k) => k.toString().trim().toUpperCase()).toList();
+              } else if (examKelasRaw is String) {
+                ekList = [examKelasRaw.trim().toUpperCase()];
+              }
+              
+              for (var ek in ekList) {
+                if (ek.isEmpty) continue;
+                // Perfect match OR partial match. For safety with short classes like 'A', 
+                // we allow it if the student class ends with 'A' (like 'AKB-6A') or is 'KELAS A'.
+                if (studentKelasNorm == ek || 
+                    studentKelasNorm.contains(' $ek') || 
+                    studentKelasNorm.endsWith('-$ek') || 
+                    studentKelasNorm.endsWith(ek) ||
+                    ek.contains(studentKelasNorm)) {
+                  kelasMatch = true;
+                  break;
+                }
+              }
+              
+              if (ekList.isNotEmpty && !kelasMatch) return false;
             }
-            if (!kelasMatch) return false;
 
             return true;
           }).toList();
@@ -343,8 +367,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                 final isCompleted = finishedSessionIds.contains(examId) || now.isAfter(endTime) || status == 'completed' || status == 'ended';
 
                 if (_filter == 'Hari Ini') {
-                  return !isCompleted;
+                  // Sedang berjalan atau sudah masuk waktu toleransi
+                  return !now.isBefore(startTime.subtract(const Duration(minutes: _kToleransiMenitMasuk))) && !isCompleted;
                 } else if (_filter == 'Mendatang') {
+                  // Belum dimulai (jam masih di masa depan)
                   return now.isBefore(startTime.subtract(const Duration(minutes: _kToleransiMenitMasuk))) && !isCompleted;
                 } else if (_filter == 'Selesai') {
                   return isCompleted;
@@ -578,6 +604,7 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                         : _buildTingkat(examData['semester']);
                                     final String sifatUjian = examData['sifat_ujian'] ?? 'Tutup Buku';
                                     final String dosenName = examData['lecturer_name'] ?? '-';
+                                    final String supervisorName = examData['supervisor_name'] ?? 'Belum Ditentukan';
                                     final String code = examData['course_code'] ?? examData['courseCode'] ?? '-';
                                     final String room = examData['room'] ?? '-';
 
@@ -596,22 +623,18 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                       statusText = 'DIBATALKAN';
                                       statusColor = Colors.red;
                                       canStart = false;
-                                    } else if (firestoreStatus == 'active') {
-                                      canStart = now.isBefore(endTime);
-                                      statusText = canStart ? 'BERLANGSUNG' : 'SELESAI';
-                                      statusColor = canStart ? const Color(0xFF22C55E) : const Color(0xFF3B82F6);
                                     } else {
                                       if (now.isAfter(endTime)) {
                                         canStart = false;
                                         statusText = 'SELESAI';
                                         statusColor = const Color(0xFF3B82F6);
                                       } else if (now.isAfter(startTime.subtract(const Duration(minutes: _kToleransiMenitMasuk)))) {
-                                        canStart = true;
-                                        statusText = 'BERLANGSUNG';
-                                        statusColor = const Color(0xFF22C55E);
+                                        canStart = (firestoreStatus == 'active');
+                                        statusText = canStart ? 'BERLANGSUNG' : 'MENUNGGU';
+                                        statusColor = canStart ? const Color(0xFF22C55E) : const Color(0xFFF59E0B);
                                       } else {
                                         canStart = false;
-                                        statusText = 'MENUNGGU';
+                                        statusText = 'MENDATANG';
                                         statusColor = const Color(0xFFF59E0B);
                                       }
                                     }
@@ -759,6 +782,27 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
                                                                             fontSize: 10,
                                                                             color: Color(0xFF334155),
                                                                             fontWeight: FontWeight.w600,
+                                                                          ),
+                                                                          overflow: TextOverflow.ellipsis,
+                                                                        ),
+                                                                      ),
+                                                                    ],
+                                                                  ),
+                                                                  const SizedBox(height: 4),
+                                                                  Row(
+                                                                    children: [
+                                                                      const Icon(
+                                                                        Icons.visibility,
+                                                                        size: 10,
+                                                                        color: Color(0xFF475569),
+                                                                      ),
+                                                                      const SizedBox(width: 4),
+                                                                      Expanded(
+                                                                        child: Text(
+                                                                          'Pengawas: $supervisorName',
+                                                                          style: const TextStyle(
+                                                                            fontSize: 10,
+                                                                            color: Color(0xFF334155),
                                                                           ),
                                                                           overflow: TextOverflow.ellipsis,
                                                                         ),

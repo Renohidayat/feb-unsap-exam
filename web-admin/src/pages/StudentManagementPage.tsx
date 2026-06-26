@@ -87,6 +87,7 @@ export const StudentManagementPage = () => {
         class_name: form.class_name.trim(),
         kelas: form.class_name.trim(),      // Android fallback
         prodi: form.prodi.trim(),
+        jurusan: form.prodi.trim(),         // Force update legacy field
         semester: form.semester,
         tanggal_lahir: form.tanggal_lahir.trim(),
         is_active: true,
@@ -147,6 +148,7 @@ export const StudentManagementPage = () => {
           class_name: className || '',
           kelas: className || '',
           prodi: prodi || '',
+          jurusan: prodi || '',
           semester: parseInt(semester) || 1,
           tanggal_lahir: tglLahir || '',
           is_active: true,
@@ -348,13 +350,22 @@ export const StudentManagementPage = () => {
 
               <div className="grid grid-cols-2 gap-4">
                 <Field label="Kelas">
-                  <input
-                    type="text"
-                    placeholder="contoh: AKB-6A"
+                  <select
                     value={form.class_name}
                     onChange={e => setForm({ ...form, class_name: e.target.value })}
-                    className="input-field"
-                  />
+                    className="input-field bg-white"
+                  >
+                    <option value="">-- Pilih Kelas --</option>
+                    <optgroup label="Reguler">
+                      {['A', 'B', 'C', 'D', 'E', 'F', 'G', 'H'].map(k => <option key={k} value={k}>Kelas {k}</option>)}
+                    </optgroup>
+                    <optgroup label="Konsentrasi">
+                      {['PMS 1', 'PMS 2', 'MSDM 1', 'MSDM 2', 'KEU 1', 'KEU 2', 'OPR 1', 'OPR 2'].map(k => <option key={k} value={k}>{k}</option>)}
+                    </optgroup>
+                    <optgroup label="Pascasarjana (S2)">
+                      {[14, 15, 16, 17, 18, 19, 20].map(k => <option key={`s2-${k}`} value={`Manajemen Angkatan ${k}`}>Manajemen Angkatan {k}</option>)}
+                    </optgroup>
+                  </select>
                 </Field>
                 <Field label="Semester">
                   <input
@@ -368,13 +379,16 @@ export const StudentManagementPage = () => {
               </div>
 
               <Field label="Program Studi">
-                <input
-                  type="text"
-                  placeholder="contoh: Akuntansi"
+                <select
                   value={form.prodi}
                   onChange={e => setForm({ ...form, prodi: e.target.value })}
-                  className="input-field"
-                />
+                  className="input-field bg-white"
+                >
+                  <option value="">-- Pilih Program Studi --</option>
+                  <option value="Akuntansi">Akuntansi</option>
+                  <option value="Manajemen">Manajemen</option>
+                  <option value="Magister Manajemen">Magister Manajemen (S2)</option>
+                </select>
               </Field>
             </div>
 
