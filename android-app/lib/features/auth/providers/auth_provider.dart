@@ -129,9 +129,9 @@ class AuthNotifier extends StateNotifier<AuthState> {
         errorMessage: _translateFirebaseError(e.code),
       );
     } catch (e) {
-      state = const AuthState(
+      state = AuthState(
         status: AuthStatus.error,
-        errorMessage: 'Kesalahan koneksi. Periksa jaringan internet Anda.',
+        errorMessage: 'Error detail: $e',
       );
     }
   }

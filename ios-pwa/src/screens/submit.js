@@ -78,18 +78,28 @@ export async function render(params) {
                 jurusan: profile?.jurusan || '',
                 className: profile?.className || '',
                 platform: 'ios_seb',
-                status: 'submitted',  // Ini yang kunci blokir re-entry
+                status: 'completed',  // Kunci blokir re-entry dan tandai selesai
                 examTitle: courseName,
-                answers: formattedAnswers,
                 totalQuestions,
-                answeredCount,
+                totalAnswered: answeredCount, // Gunakan penamaan field yang sama dengan Android
                 violationCount: violations,
                 endTime: now,
                 submittedAt: now,
             }, { merge: true });
 
+            // Simpan setiap jawaban ke sub-collection 'answers' agar bisa dibaca panel dosen
+            const batchPromises = Object.entries(answers).map(([key, val]) => {
+                const answerDoc = doc(db, 'exam_sessions', sessionId, 'answers', `${nim}_${key}`);
+                return setDoc(answerDoc, {
+                    question_id: key,
+                    answer: val || '',
+                    timestamp: now
+                });
+            });
+            await Promise.all(batchPromises);
+
             // Bersihkan jawaban dari IndexedDB
-            try { await LocalDB.clearExam(examId); } catch(e) {}
+            try { await LocalDB.clearExamAnswers(examId); } catch(e) {}
 
             // Simpan sessionId ke localStorage agar post-exam tahu ujian sudah selesai
             localStorage.setItem(`exam_submitted_${examId}`, 'true');

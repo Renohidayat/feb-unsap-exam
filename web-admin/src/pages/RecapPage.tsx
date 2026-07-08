@@ -8,6 +8,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import * as XLSX from 'xlsx';
 import jsPDF from 'jspdf';
 import 'jspdf-autotable';
+import { PageGuide } from '../components/ui/PageGuide';
 
 export const RecapPage = () => {
   const { profile } = useAuth();
@@ -176,6 +177,7 @@ export const RecapPage = () => {
   return (
     <AdminLayout>
       <div className="p-6 h-full overflow-y-auto">
+        <PageGuide text="Lihat statistik nilai mahasiswa secara keseluruhan, mulai dari rata-rata, median, hingga jumlah mahasiswa yang lulus (A-C). Anda bisa mengekspor data ke Excel atau PDF sebagai laporan akhir." />
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-800">Rekapitulasi Nilai</h1>
           <p className="text-slate-500">Statistik dan ekspor data nilai ujian.</p>

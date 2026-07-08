@@ -103,12 +103,21 @@ export async function render() {
                         return;
                     }
                     const safetyTimeout = setTimeout(() => {
-                        reject({ code: 3, message: 'Safety timeout: GPS response took too long.' });
-                    }, 5000);
-                    navigator.geolocation.getCurrentPosition(
-                        (pos) => { clearTimeout(safetyTimeout); resolve(pos); },
-                        (err) => { clearTimeout(safetyTimeout); reject(err); },
-                        { timeout: 4000, enableHighAccuracy: true, maximumAge: 0 }
+                        reject({ code: 3, message: 'Pencarian lokasi timeout (15 detik). Pastikan GPS aktif dan coba lagi.' });
+                    }, 15000);
+                    let watchId;
+                    watchId = navigator.geolocation.watchPosition(
+                        (pos) => {
+                            navigator.geolocation.clearWatch(watchId);
+                            clearTimeout(safetyTimeout);
+                            resolve(pos);
+                        },
+                        (err) => {
+                            navigator.geolocation.clearWatch(watchId);
+                            clearTimeout(safetyTimeout);
+                            reject(err);
+                        },
+                        { timeout: 14000, enableHighAccuracy: false, maximumAge: 300000 }
                     );
                 });
 
@@ -132,7 +141,7 @@ export async function render() {
             } else if (e.code === 2) {
                 errorMsg.innerHTML = 'Posisi tidak tersedia. Pastikan GPS aktif dan sinyal tidak terhalang.';
             } else if (e.code === 3) {
-                errorMsg.innerHTML = 'Pencarian lokasi timeout. Pastikan GPS aktif dan coba lagi.';
+                errorMsg.innerHTML = e.message || 'Pencarian lokasi timeout. Pastikan GPS aktif dan coba lagi.';
             } else {
                 errorMsg.innerHTML = e.message || 'Lokasi di luar jangkauan atau GPS mati.';
             }
@@ -141,9 +150,30 @@ export async function render() {
         radarAnim.style.display = gpsOk ? 'block' : 'none';
         if (gpsOk) {
             nextBtn.style.display = 'inline-flex';
+            document.getElementById('proctor-btn')?.remove();
         } else {
+            retryBtn.textContent = 'Coba Lagi';
             retryBtn.style.display = 'inline-flex';
             errorMsg.style.display = 'block';
+            
+            // Tampilkan tombol bantuan pengawas
+            if (!container.querySelector('#proctor-btn')) {
+                const proctorBtn = document.createElement('button');
+                proctorBtn.id = 'proctor-btn';
+                proctorBtn.className = 'btn btn-secondary';
+                proctorBtn.style.cssText = 'display: inline-flex; margin-top: 12px; text-transform:none; border-color: #f59e0b; color: #f59e0b;';
+                proctorBtn.innerHTML = '🛡️ Bantuan Pengawas';
+                proctorBtn.addEventListener('click', () => {
+                    const pin = prompt('Masukkan PIN Pengawas untuk bypass GPS (Tanya Pengawas Ruangan):');
+                    if (pin === '123456' || pin === 'FEB2026') {
+                        alert('Bypass GPS Berhasil!');
+                        window.appRouter.navigate('/exam-dashboard');
+                    } else if (pin) {
+                        alert('PIN Salah!');
+                    }
+                });
+                retryBtn.parentElement.appendChild(proctorBtn);
+            }
         }
     };
 
@@ -151,10 +181,11 @@ export async function render() {
         window.appRouter.navigate('/exam-dashboard');
     });
 
+    retryBtn.textContent = 'Mulai Pemindaian GPS';
+    retryBtn.style.display = 'inline-flex';
     retryBtn.addEventListener('click', checkLocation);
 
-    // Auto-start check
-    setTimeout(checkLocation, 500);
+    // Dihapus: setTimeout(checkLocation, 500); agar iOS Safari mendeteksi User Gesture
 
     return container;
 }

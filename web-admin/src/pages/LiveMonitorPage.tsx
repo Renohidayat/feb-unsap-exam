@@ -7,6 +7,7 @@ import { useLiveStudents, useExamInfo, sendCommand, reactivateSession } from '..
 import { StudentTableRow } from '../components/monitor/StudentTableRow';
 import { ViolationSidebar } from '../components/monitor/ViolationSidebar';
 import { AudioNotifier } from '../components/ui/AudioNotifier';
+import { PageGuide } from '../components/ui/PageGuide';
 import { Search, Users, Clock, BookOpen, User, MapPin, GraduationCap, FileText, Timer, CheckCircle2, X } from 'lucide-react';
 
 export const LiveMonitorPage = () => {
@@ -189,6 +190,9 @@ export const LiveMonitorPage = () => {
   return (
     <AdminLayout headerContent={headerStatsNode}>
       <AudioNotifier violations={violations} />
+      <div className="px-2 md:px-6 pt-4">
+        <PageGuide text="Halaman ini digunakan untuk mengawasi berjalannya ujian secara real-time. Anda bisa melihat status mahasiswa (Online/Offline), sisa waktu, dan pelanggaran. Jika mahasiswa melakukan pelanggaran berat (misal: keluar aplikasi), sistem akan otomatis menghentikan ujiannya (Auto-Kill)." />
+      </div>
 
       <div className="flex flex-col lg:flex-row h-full relative overflow-hidden">
         {/* Main Area */}

@@ -1,6 +1,6 @@
 import { AuthService } from '../services/auth.js';
 import { db } from '../services/firebase.js';
-import { collection, query, where, orderBy, getDocs } from 'firebase/firestore';
+import { collection, query, where, orderBy, onSnapshot } from 'firebase/firestore';
 
 function toGradeLetter(nilai) {
     const n = typeof nilai === 'number' ? nilai : parseFloat(nilai);
@@ -23,6 +23,8 @@ function gradeColor(huruf) {
     }
 }
 
+let unsubscribeHistory = null;
+
 export async function render() {
     const profile = AuthService.getProfile();
     if (!profile) {
@@ -32,7 +34,7 @@ export async function render() {
 
     const container = document.createElement('div');
     container.className = 'screen';
-    container.style.paddingBottom = '70px';
+    container.style.paddingBottom = 'calc(80px + env(safe-area-inset-bottom))';
     container.innerHTML = `
         <!-- Header Gradasi Bulat -->
         <header class="app-header" style="background: linear-gradient(135deg, #090722, #ee9108); color: white; padding: 24px 20px 48px !important; margin: -16px -16px -40px; border-bottom: none !important; border-radius: 0 0 30px 30px; position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);">
@@ -42,7 +44,7 @@ export async function render() {
 
             <div style="z-index:2; position:relative;">
                 <p style="margin:0 0 2px; font-size:11px; opacity:0.7; color:white; font-weight:500;">${profile.displayName || 'Mahasiswa'} · NIM: ${profile.nim}</p>
-                <h2 style="margin:0; font-size:18px; font-weight:800; color:white; text-transform:none; letter-spacing: -0.3px;">📊 Riwayat Ujian</h2>
+                <h2 style="margin:0; font-size:18px; font-weight:800; color:white; text-transform:none; letter-spacing: -0.3px;">Riwayat Ujian</h2>
             </div>
         </header>
 
@@ -76,24 +78,7 @@ export async function render() {
 
     const historyList = container.querySelector('#history-list');
 
-    try {
-        let snap;
-        try {
-            const q = query(
-                collection(db, 'exam_sessions'),
-                where('userId', '==', profile.nim),
-                orderBy('startTime', 'desc')
-            );
-            snap = await getDocs(q);
-        } catch(_) {
-            // Fallback: query without orderBy if index is still indexing
-            const q2 = query(
-                collection(db, 'exam_sessions'),
-                where('userId', '==', profile.nim)
-            );
-            snap = await getDocs(q2);
-        }
-
+    const renderList = (snap) => {
         if (snap.empty) {
             historyList.innerHTML = `
                 <div style="text-align:center; padding:40px 16px; color:#888; background:white; border-radius:16px;">
@@ -101,7 +86,7 @@ export async function render() {
                     <p style="font-size:14px; font-weight:500;">Belum ada riwayat ujian.</p>
                 </div>
             `;
-            return container;
+            return;
         }
 
         // Calculate statistics
@@ -138,17 +123,20 @@ export async function render() {
         historyList.innerHTML = '';
         snap.docs.forEach(d => {
             const s = d.data();
-            const startTime = s.startTime?.toDate ? s.startTime.toDate() : null;
-            const endTime = s.endTime?.toDate ? s.endTime.toDate() : null;
+            let submittedAtTime = null;
+            if (s.submittedAt?.toDate) submittedAtTime = s.submittedAt.toDate();
+            else if (s.endTime?.toDate) submittedAtTime = s.endTime.toDate();
+            else if (s.startTime?.toDate) submittedAtTime = s.startTime.toDate();
 
-            const HARI = ['Min','Sen','Sel','Rab','Kam','Jum','Sab'];
-            const BULAN = ['Jan','Feb','Mar','Apr','Mei','Jun','Jul','Agt','Sep','Okt','Nov','Des'];
-            const tgl = startTime
-                ? `${HARI[startTime.getDay()]}, ${startTime.getDate()} ${BULAN[startTime.getMonth()]} ${startTime.getFullYear()}`
-                : '-';
-            const jam = startTime && endTime
-                ? `${startTime.getHours().toString().padStart(2,'0')}.${startTime.getMinutes().toString().padStart(2,'0')} - ${endTime.getHours().toString().padStart(2,'0')}.${endTime.getMinutes().toString().padStart(2,'0')} WIB`
-                : '-';
+            const HARI = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+            const BULAN = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agt', 'Sep', 'Okt', 'Nov', 'Des'];
+            
+            let displayDate = '-';
+            let displayWaktu = '-';
+            if (submittedAtTime) {
+                displayDate = `${HARI[submittedAtTime.getDay()]}, ${submittedAtTime.getDate()} ${BULAN[submittedAtTime.getMonth()]} ${submittedAtTime.getFullYear()}`;
+                displayWaktu = `${submittedAtTime.getHours().toString().padStart(2, '0')}.${submittedAtTime.getMinutes().toString().padStart(2, '0')} WIB`;
+            }
 
             const statusText = s.status === 'submitted' || s.status === 'completed' ? 'Terkumpul' : (s.status || '-');
             const statusColor = s.status === 'submitted' || s.status === 'completed' ? '#16a34a' : '#ea580c';
@@ -157,12 +145,12 @@ export async function render() {
             let integrityIcon = '🟢';
             let integrityText = 'Bersih';
             let integrityColor = '#16a34a';
-            if (violations >= 3) { 
-                integrityIcon = '🔴'; 
+            if (violations >= 3) {
+                integrityIcon = '🔴';
                 integrityText = 'Kritis';
                 integrityColor = '#dc2626';
-            } else if (violations > 0) { 
-                integrityIcon = '🟡'; 
+            } else if (violations > 0) {
+                integrityIcon = '🟡';
                 integrityText = 'Warning';
                 integrityColor = '#d97706';
             }
@@ -224,8 +212,8 @@ export async function render() {
                             <p style="margin:0 0 8px; font-size:11.5px; color:#64748b; font-weight:500;">${s.courseCode || ''} ${s.lecturerName ? '\u2022 ' + s.lecturerName : ''}</p>
                             
                             <div style="font-size:12px; color:#475569; line-height:1.8;">
-                                <div>📅 ${tgl}</div>
-                                <div>⏱️ ${jam}</div>
+                                <div>📅 ${displayDate}</div>
+                                <div>⏱️ ${displayWaktu}</div>
                                 <div style="color:${integrityColor}; font-weight:500;">${integrityIcon} Integritas: ${integrityText} (${violations} Pelanggaran)</div>
                             </div>
                         </div>
@@ -235,7 +223,30 @@ export async function render() {
             `;
             historyList.appendChild(card);
         });
-    } catch(e) {
+    };
+
+    try {
+        const q = query(
+            collection(db, 'exam_sessions'),
+            where('userId', '==', profile.nim),
+            orderBy('submittedAt', 'desc')
+        );
+        unsubscribeHistory = onSnapshot(q, (snap) => {
+            renderList(snap);
+        }, (error) => {
+            console.warn('[History] OrderBy submittedAt failed, fallback to nim:', error);
+            const qFallback = query(
+                collection(db, 'exam_sessions'),
+                where('nim', '==', profile.nim)
+            );
+            if (unsubscribeHistory) unsubscribeHistory();
+            unsubscribeHistory = onSnapshot(qFallback, (snapFallback) => {
+                renderList(snapFallback);
+            }, (err) => {
+                historyList.innerHTML = `<div style="color:var(--error-color); padding:16px; text-align:center; font-weight:500;">Gagal memuat riwayat: ${err.message}</div>`;
+            });
+        });
+    } catch (e) {
         console.error(e);
         historyList.innerHTML = `<div style="color:var(--error-color); padding:16px; text-align:center; font-weight:500;">Gagal memuat riwayat: ${e.message}</div>`;
     }
@@ -243,4 +254,10 @@ export async function render() {
     return container;
 }
 
-export function onUnmount() {}
+export function onUnmount() {
+    if (unsubscribeHistory) {
+        unsubscribeHistory();
+        unsubscribeHistory = null;
+    }
+}
+

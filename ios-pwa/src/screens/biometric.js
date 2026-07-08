@@ -46,7 +46,7 @@ export async function render() {
             statusMsg.style.color = 'var(--success-color)';
             
             setTimeout(() => {
-                window.appRouter.navigate('/geofence');
+                window.appRouter.navigate('/exam-dashboard');
             }, 1000);
             
         } catch (error) {

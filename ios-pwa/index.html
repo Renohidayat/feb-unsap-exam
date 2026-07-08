@@ -19,7 +19,10 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js');
+                // Tambahkan parameter ?v=3 untuk memaksa Safari mengunduh Service Worker baru
+                navigator.serviceWorker.register('/sw.js?v=3').then((reg) => {
+                    reg.update(); // Paksa update
+                });
             });
         }
     </script>

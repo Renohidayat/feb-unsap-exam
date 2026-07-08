@@ -1,8 +1,8 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { LayoutDashboard, Users, BookOpen, Calendar, Radio, FileCheck, ShieldAlert, Settings, GraduationCap, ClipboardList, BarChart3, AlertTriangle, LogOut, Bell, Clock, CheckCircle2, Menu, X } from 'lucide-react';
+import { LayoutDashboard, Users, BookOpen, Calendar, Radio, FileCheck, ShieldAlert, Settings, GraduationCap, ClipboardList, BarChart3, AlertTriangle, LogOut, Bell, Clock, CheckCircle2, Menu, X, HelpCircle } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
-import { collection, query, orderBy, limit, onSnapshot } from 'firebase/firestore';
+import { collection, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
 import { db } from '../../lib/firebase';
 import { markAsRead, markAllAsRead } from '../../lib/notifications';
 
@@ -109,6 +109,20 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
     return () => unsub();
   }, [profile]);
 
+  const [pendingExamsCount, setPendingExamsCount] = useState(0);
+
+  useEffect(() => {
+    if (!profile) return;
+    
+    if (['super_admin', 'admin_fakultas'].includes(profile.role)) {
+      const q = query(collection(db, 'exams'), where('status', '==', 'menunggu_approval'));
+      const unsub = onSnapshot(q, (snap) => {
+        setPendingExamsCount(snap.docs.length);
+      });
+      return () => unsub();
+    }
+  }, [profile]);
+
   const unreadNotifications = notifications.filter(n => !n.readBy?.includes(profile?.uid));
   const unreadCount = unreadNotifications.length;
 
@@ -142,6 +156,7 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
     { label: 'Rekapitulasi', icon: BarChart3, path: '/rekapitulasi', roles: ['super_admin', 'admin_fakultas', 'dosen'] },
     { label: 'Laporan Integritas', icon: ShieldAlert, path: '/laporan-integritas', roles: ['super_admin', 'admin_fakultas', 'dosen'] },
     { label: 'Pengaturan', icon: Settings, path: '/pengaturan', roles: ['super_admin'] },
+    { label: 'Panduan Penggunaan', icon: HelpCircle, path: '/panduan', roles: ['super_admin', 'admin_fakultas', 'staff_pelayanan', 'dosen'] },
   ];
 
   // Filter menu based on current user's role
@@ -212,7 +227,12 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
                       }`}
                   >
                     <item.icon size={18} className={isActive && !item.activeColor ? 'text-[#ee9108]' : ''} />
-                    {item.label}
+                    <span className="flex-1">{item.label}</span>
+                    {item.path === '/approval-soal' && pendingExamsCount > 0 && (
+                      <span className="bg-red-500 text-white text-[10px] font-bold px-2 py-0.5 rounded-full">
+                        {pendingExamsCount}
+                      </span>
+                    )}
                   </Link>
                 </li>
               );

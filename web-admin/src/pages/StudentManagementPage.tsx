@@ -7,6 +7,7 @@ import { db } from '../lib/firebase';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { Search, Upload, Download, UserPlus, Edit2, ToggleLeft, ToggleRight, X } from 'lucide-react';
+import { PageGuide } from '../components/ui/PageGuide';
 
 interface Student {
   uid: string;
@@ -199,6 +200,7 @@ export const StudentManagementPage = () => {
   return (
     <AdminLayout>
       <div className="p-6 space-y-4">
+        <PageGuide text="Halaman ini digunakan untuk mengelola data peserta ujian (mahasiswa). Anda dapat menambah secara manual atau import massal via file CSV. Jika mahasiswa mengganti HP dan gagal login, cari namanya di sini lalu edit dan klik 'Reset Device ID'." />
         {/* Header */}
         <div className="flex flex-wrap justify-between items-center gap-3">
           <div>

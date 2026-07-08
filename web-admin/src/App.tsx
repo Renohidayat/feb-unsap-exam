@@ -18,6 +18,7 @@ import { ProfilePage } from './pages/ProfilePage';
 import { ImportDataPage } from './pages/ImportDataPage';
 import { ApprovalPage } from './pages/ApprovalPage';
 import { AbsensiPage } from './pages/AbsensiPage';
+import { GuidePage } from './pages/GuidePage';
 
 function App() {
   return (
@@ -118,6 +119,12 @@ function App() {
         <Route path="/absensi" element={
           <ProtectedRoute allowedRoles={['super_admin', 'admin_fakultas', 'staff_pelayanan', 'dosen']}>
             <AbsensiPage />
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/panduan" element={
+          <ProtectedRoute>
+            <GuidePage />
           </ProtectedRoute>
         } />
         

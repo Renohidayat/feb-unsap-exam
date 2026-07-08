@@ -11,8 +11,8 @@
     <link rel="manifest" href="/assets/manifest-D-ecmzYT.json">
     <link rel="stylesheet" href="/index.css">
     <meta name="theme-color" content="#090722">
-  <script type="module" crossorigin src="/assets/index-BRzfI3_c.js"></script>
-  <link rel="stylesheet" crossorigin href="/assets/index-CmcOufqr.css">
+  <script type="module" crossorigin src="/assets/index-Do_3chKZ.js"></script>
+  <link rel="stylesheet" crossorigin href="/assets/index-t_bIZo-J.css">
 </head>
 
 <body>
@@ -20,7 +20,10 @@
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', () => {
-                navigator.serviceWorker.register('/sw.js');
+                // Tambahkan parameter ?v=3 untuk memaksa Safari mengunduh Service Worker baru
+                navigator.serviceWorker.register('/sw.js?v=3').then((reg) => {
+                    reg.update(); // Paksa update
+                });
             });
         }
     </script>

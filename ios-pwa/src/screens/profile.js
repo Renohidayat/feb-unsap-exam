@@ -1,6 +1,6 @@
 import { AuthService } from '../services/auth.js';
 import { db } from '../services/firebase.js';
-import { collection, query, where, getDocs } from 'firebase/firestore';
+import { collection, query, where, getDocs, limit } from 'firebase/firestore';
 
 function semesterToTingkat(semester) {
     const s = parseInt(semester) || 0;
@@ -18,11 +18,35 @@ export async function render() {
         return null;
     }
 
+    let extraData = {};
+    try {
+        const qUser = query(collection(db, 'users'), where('nim_nip', '==', profile.nim), where('role', '==', 'student'), limit(1));
+        const snap = await getDocs(qUser);
+        if (!snap.empty) {
+            extraData = snap.docs[0].data();
+        }
+    } catch(e) {
+        console.warn('Failed to fetch extra profile data:', e);
+    }
+
+    const statusMhs = extraData.status || 'Aktif';
+    let angkatan = extraData.angkatan || profile.angkatan || '';
+    if (!angkatan || angkatan === '-') {
+        const semInt = parseInt(profile.semester) || 0;
+        if (semInt > 0) {
+            const tahunMasuk = new Date().getFullYear() - Math.floor((semInt - 1) / 2);
+            angkatan = tahunMasuk.toString();
+        } else {
+            angkatan = '-';
+        }
+    }
+    const tanggalLahir = extraData.tanggal_lahir || profile.tanggalLahir || '-';
+
     const tingkat = semesterToTingkat(profile.semester);
 
     const container = document.createElement('div');
     container.className = 'screen';
-    container.style.paddingBottom = '70px';
+    container.style.paddingBottom = 'calc(80px + env(safe-area-inset-bottom))';
     container.innerHTML = `
         <!-- Header Gradasi Bulat -->
         <header class="app-header" style="background: linear-gradient(135deg, #090722, #ee9108); color: white; padding: 24px 20px 28px !important; margin: -16px -16px 20px !important; border-bottom: none !important; border-radius: 0 0 30px 30px; position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);">
@@ -39,7 +63,7 @@ export async function render() {
                     <p style="margin:2px 0 6px; font-size:11.5px; opacity:0.6; color:white; font-weight:500;">NIM: ${profile.nim}</p>
                     
                     <div style="display:flex; gap:6px; align-items:center;">
-                        <span style="background:#10b981; color:white; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">Aktif</span>
+                        <span style="background:${statusMhs.toLowerCase() === 'aktif' ? '#10b981' : '#f59e0b'}; color:white; padding:3px 10px; border-radius:20px; font-size:10.5px; font-weight:700; text-transform:uppercase; letter-spacing:0.5px;">${statusMhs}</span>
                         <span style="background:rgba(255,255,255,0.15); border:1px solid rgba(255,255,255,0.25); color:white; padding:2px 10px; border-radius:20px; font-size:10.5px; font-weight:600; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; max-width:180px;">${profile.jurusan || '-'} · Sem ${profile.semester}</span>
                     </div>
                 </div>
@@ -70,7 +94,7 @@ export async function render() {
                 ${divider()}
                 ${infoRow('Semester & Kelas', `Semester ${profile.semester || '-'} · Kelas ${profile.className || '-'}`)}
                 ${divider()}
-                ${infoRow('Angkatan', profile.angkatan || '-')}
+                ${infoRow('Angkatan', angkatan)}
             </div>
         </div>
 
@@ -83,9 +107,10 @@ export async function render() {
             <div class="card" style="padding:0; margin-bottom:0; overflow:hidden;">
                 ${infoRow('Nama Lengkap', profile.displayName || '-')}
                 ${divider()}
-                ${infoRow('NIM / Tgl Lahir', `${profile.nim} · ${profile.tanggalLahir || '-'}`)}
+                ${infoRow('NIM / Tgl Lahir', `${profile.nim} · ${tanggalLahir}`)}
             </div>
         </div>
+
 
         <!-- Logout -->
         <div style="padding: 0 4px;">

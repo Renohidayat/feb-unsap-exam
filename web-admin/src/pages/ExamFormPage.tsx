@@ -7,6 +7,7 @@ import { ChevronRight, ChevronLeft, Trash2, ArrowUp, ArrowDown, Send, ImagePlus,
 import { useNavigate } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { createNotification } from '../lib/notifications';
+import { PageGuide } from '../components/ui/PageGuide';
 
 // === KONFIGURASI CLOUDINARY ===
 const CLOUDINARY_CLOUD_NAME = 'djd8wpxuu';
@@ -294,6 +295,7 @@ export const ExamFormPage = () => {
   return (
     <AdminLayout headerContent={<h1 className="text-xl font-bold text-slate-800">Buat Ujian Baru</h1>}>
       <div className="p-6 max-w-5xl mx-auto h-full flex flex-col">
+        <PageGuide text="Pembuatan ujian dilakukan dalam 3 langkah. Pertama, isi info jadwal dan pengaturan ujian. Kedua, buat soal secara manual atau ambil dari Bank Soal (pastikan total bobot persis 100). Ketiga, tinjau kembali lalu kirim ke Admin Fakultas untuk mendapat persetujuan." />
         {/* Wizard Header */}
         <div className="flex items-center justify-between mb-8">
           {[1, 2, 3].map(s => (
@@ -621,13 +623,24 @@ export const ExamFormPage = () => {
                         </div>
 
                         {q.tipe === 'pilgan' && (
-                          <div className="grid grid-cols-2 gap-2 text-sm">
-                            {['a', 'b', 'c', 'd'].map(opt => (
-                              <div key={opt} className="flex items-center gap-2">
-                                <span className="uppercase font-bold text-slate-500 w-5">{opt}.</span>
-                                <input className="flex-1 p-1 border rounded" placeholder={`Pilihan ${opt}`} value={q.pilihan?.[opt as keyof typeof q.pilihan]} onChange={e => updateQuestion(q.id, { pilihan: { ...q.pilihan, [opt]: e.target.value } as any })} />
-                              </div>
-                            ))}
+                          <div className="space-y-2">
+                            <div className="text-xs font-semibold text-slate-600 mb-1">Pilih kunci jawaban yang benar:</div>
+                            <div className="grid grid-cols-2 gap-2 text-sm">
+                              {['a', 'b', 'c', 'd'].map(opt => (
+                                <div key={opt} className="flex items-center gap-2 bg-white p-1 rounded border border-slate-100">
+                                  <input 
+                                    type="radio" 
+                                    name={`kunci-${q.id}`} 
+                                    checked={q.kunci_jawaban_pilgan === opt} 
+                                    onChange={() => updateQuestion(q.id, { kunci_jawaban_pilgan: opt as any })} 
+                                    className="w-4 h-4 cursor-pointer accent-[#aa3bff]" 
+                                    title={`Jadikan ${opt.toUpperCase()} sebagai kunci jawaban`}
+                                  />
+                                  <span className="uppercase font-bold text-slate-500 w-5">{opt}.</span>
+                                  <input className="flex-1 p-1 border rounded" placeholder={`Pilihan ${opt}`} value={q.pilihan?.[opt as keyof typeof q.pilihan]} onChange={e => updateQuestion(q.id, { pilihan: { ...q.pilihan, [opt]: e.target.value } as any })} />
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         )}
 

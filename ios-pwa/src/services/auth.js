@@ -55,7 +55,7 @@ export class AuthService {
             return { success: true, nim: normalizedNim, profile: _profile };
         } catch (error) {
             console.error('Login error:', error);
-            return { success: false, message: 'Gagal terhubung ke server. Periksa koneksi internet.' };
+            return { success: false, message: `Gagal terhubung ke server: ${error.message}` };
         }
     }
 
@@ -79,6 +79,9 @@ export class AuthService {
                 return cleaned;
             }
 
+            // Login anonymous TERLEBIH DAHULU untuk akses Firestore
+            await anonLogin(auth);
+
             const docRef = doc(db, 'users', nim);
             const userDoc = await getDoc(docRef);
 
@@ -101,9 +104,6 @@ export class AuthService {
                 };
             }
 
-            // Login anonymous untuk akses Firestore
-            await anonLogin(auth);
-
             _profile = {
                 uid: userDoc.id,
                 nim,
@@ -123,7 +123,7 @@ export class AuthService {
             return { success: true, nim, profile: _profile };
         } catch(e) {
             console.error('Fallback login error:', e);
-            return { success: false, message: 'Gagal terhubung ke server.' };
+            return { success: false, message: `Gagal terhubung ke server (Fallback): ${e.message}` };
         }
     }
 

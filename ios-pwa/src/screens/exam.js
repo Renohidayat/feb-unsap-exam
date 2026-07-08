@@ -28,6 +28,7 @@ export async function render(params) {
     const nim = profile?.nim || AuthService.getCurrentUser() || 'Unknown';
     const courseName = params?.courseName || params?.name || 'Ujian';
     const durasiMenit = parseInt(params?.duration || '90');
+    const examCode = params?.examCode || params?.courseCode || '';
 
     // ── Ambil soal dari Firestore ──
     let questions = [];
@@ -70,10 +71,10 @@ export async function render(params) {
             if (st === 'submitted' || st === 'completed' || st === 'kicked') {
                 blockAccess = true;
                 blockReason = 'submitted';
-            } else if (st === 'locked' && !isBackFromSubmit) {
-                // locked = sedang dikerjakan, tapi izinkan jika balik dari submit screen
+            } else if (st === 'active' && !isBackFromSubmit) {
+                // active = sedang dikerjakan, tapi izinkan jika balik dari submit screen
                 blockAccess = true;
-                blockReason = 'locked';
+                blockReason = 'active';
             }
         }
     } catch(e) {
@@ -106,7 +107,7 @@ export async function render(params) {
     };
 
     if (blockAccess) {
-        const msg = blockReason === 'locked'
+        const msg = blockReason === 'active'
             ? 'Anda keluar dari ujian sebelum selesai. Jawaban yang sudah diisi telah dikumpulkan otomatis.'
             : 'Anda sudah mengumpulkan jawaban ujian ini.';
         const blockedEl = showBlockedScreen(msg);
@@ -155,8 +156,8 @@ export async function render(params) {
     }
 
     try {
-        // Tulis session baru dengan status 'locked'
-        // 'locked' berarti sedang dikerjakan — jika keluar dan masuk lagi akan diblokir
+        // Tulis session baru dengan status 'active' (sesuai dengan Android)
+        // 'active' berarti sedang dikerjakan — jika keluar dan masuk lagi akan diblokir
         await fsSetDoc(fsDoc(db, 'exam_sessions', sessionId), {
             examId,
             userId: nim,
@@ -166,7 +167,7 @@ export async function render(params) {
             jurusan: profile?.jurusan || '',
             courseName: examTitle,
             platform: 'ios_seb',
-            status: 'locked',  // KUNCI: siapapun yang masuk lagi akan diblokir
+            status: 'active',  // KUNCI: siapapun yang masuk lagi akan diblokir (disamakan dengan Android)
             startTime: fsServerTimestamp(),
             progress: 0,
             totalQuestions: questions.length,
@@ -191,26 +192,42 @@ export async function render(params) {
             timestamp: rtdbTimestamp(),
         });
 
-        // Kirim heartbeat setiap 10 detik dengan Unix timestamp
-        heartbeatInterval = setInterval(async () => {
+        // Kirim heartbeat setiap 5 detik agar tidak terdeteksi offline
+        let lastHeartbeatMs = 0;
+        let lastFsSyncMs = 0;
+        
+        window._sendHeartbeatExam = async () => {
+            const nowMs = Date.now();
+            if (nowMs - lastHeartbeatMs < 4000) return; // Throttle 4 detik
+            lastHeartbeatMs = nowMs;
+            
             try {
-                const nowMs = Date.now();
-                await rtdbSet(rtdbRef(rtdb, `live_sessions/${sessionId}/last_seen`), nowMs);
-                // Update progress sekaligus
                 const answeredNow = Object.values(answers).filter(v => typeof v === 'string' ? v.trim() !== '' : v !== null && v !== undefined).length;
-                await rtdbUpdate(rtdbRef(rtdb, `live_sessions/${sessionId}`), {
+                
+                // Update RTDB (Ringan)
+                rtdbUpdate(rtdbRef(rtdb, `live_sessions/${sessionId}`), {
                     last_seen: nowMs,
                     progress: answeredNow,
                     totalQuestions: questions.length,
                     status: 'active',
                 }).catch(() => {});
-                // Juga sync progress ke Firestore exam_sessions agar admin panel bisa baca
-                await fsUpdateDoc(fsDoc(db, 'exam_sessions', sessionId), {
-                    progress: answeredNow,
-                    totalQuestions: questions.length,
-                }).catch(() => {});
+                
+                // Update Firestore (Hemat kuota, tiap 15 detik saja)
+                if (nowMs - lastFsSyncMs > 15000) {
+                    lastFsSyncMs = nowMs;
+                    fsUpdateDoc(fsDoc(db, 'exam_sessions', sessionId), {
+                        progress: answeredNow,
+                        totalQuestions: questions.length,
+                    }).catch(() => {});
+                }
             } catch(e) { console.warn('Heartbeat error:', e); }
-        }, 10000);
+        };
+
+        heartbeatInterval = setInterval(window._sendHeartbeatExam, 5000);
+        
+        // Pemicu interaksi agar iOS Safari tidak menidurkan interval
+        document.addEventListener('touchstart', window._sendHeartbeatExam, { passive: true });
+        document.addEventListener('scroll', window._sendHeartbeatExam, { passive: true, capture: true });
 
         console.log('[Exam] Session registered to live monitoring:', sessionId);
     } catch(e) {
@@ -246,6 +263,7 @@ export async function render(params) {
     container.className = 'screen';
     container.style.padding = '0';
     container.style.backgroundColor = '#f8fafc';
+    container.style.overflowY = 'hidden'; // Mencegah konten utama terdorong ke bawah layar
 
     // Watermark
     const watermark = document.createElement('div');
@@ -315,7 +333,7 @@ export async function render(params) {
             <div id="save-status" style="font-size:12px; color:#4caf50; text-align:right; min-height:16px; margin-top:4px;"></div>
         </main>
 
-        <footer style="background:white; border-top:1px solid #e0e0e0; padding:12px 16px; display:flex; justify-content:space-between; align-items:center; flex-shrink:0;">
+        <footer style="background:white; border-top:1px solid #e0e0e0; padding:12px 16px; padding-bottom:calc(12px + env(safe-area-inset-bottom)); display:flex; justify-content:space-between; align-items:center; flex-shrink:0; position:relative; z-index:10;">
             <button id="prev-btn" class="btn btn-secondary" style="width:auto; padding:10px 20px; text-transform:none; border-color:#090722; color:#090722;" disabled>← Sebelumnya</button>
             <button id="submit-btn" class="btn" style="width:auto; padding:10px 20px; background:#e53935; color:white; border:none; display:none; text-transform:none;">Kumpulkan</button>
             <button id="next-btn" class="btn btn-primary" style="width:auto; padding:10px 20px; text-transform:none; background:linear-gradient(135deg, #090722, #ee9108);">Selanjutnya →</button>
@@ -676,6 +694,16 @@ export async function render(params) {
                 await LocalDB.saveAnswer(examId, `q_${currentQIndex}`, val);
                 saveStatus.textContent = '&#128190; Tersimpan otomatis';
                 setTimeout(() => { if (saveStatus) saveStatus.textContent = ''; }, 2000);
+
+                // Sinkronisasi progress real-time ke dosen (hemat fs)
+                const answeredNow = Object.values(answers).filter(v => typeof v === 'string' ? v.trim() !== '' : v !== null && v !== undefined).length;
+                rtdbUpdate(rtdbRef(rtdb, `live_sessions/${sessionId}`), {
+                    progress: answeredNow,
+                    last_seen: Date.now(),
+                }).catch(() => {});
+                // Panggil heartbeat utama untuk atur sinkronisasi fs yang di-throttle
+                if (window._sendHeartbeatExam) window._sendHeartbeatExam();
+
             } catch(e) { console.warn('Simpan gagal:', e); }
         }
     };
@@ -720,13 +748,21 @@ export async function render(params) {
 
         try {
             await fsUpdateDoc(fsDoc(db, 'exam_sessions', sessionId), {
-                status: 'submitted',
+                status: 'completed',
                 endTime: fsServerTimestamp(),
                 submittedAt: fsServerTimestamp(),
-                answeredCount,
+                totalAnswered: answeredCount,
                 violationCount: violations,
-                answers: allAnswers,
             });
+            
+            const answerPromises = Object.entries(allAnswers).map(([qId, val]) => {
+                return fsSetDoc(fsDoc(db, 'exam_sessions', sessionId, 'answers', `${nim}_${qId}`), {
+                    question_id: qId,
+                    answer: val || '',
+                    timestamp: fsServerTimestamp()
+                });
+            });
+            await Promise.all(answerPromises);
             await rtdbUpdate(rtdbRef(rtdb, `live_sessions/${sessionId}`), {
                 status: 'completed',
                 last_seen: rtdbTimestamp(),
@@ -767,9 +803,8 @@ export async function render(params) {
                 jurusan: profile?.jurusan || '',
                 courseName: examTitle,
                 platform: 'ios_seb',
-                status: 'submitted',
-                answers: allAnswers,
-                answeredCount: answeredNow,
+                status: 'completed',
+                totalAnswered: answeredNow,
                 totalQuestions: questions.length,
                 violationCount: violations,
                 autoSubmitted: true,
@@ -777,6 +812,15 @@ export async function render(params) {
                 endTime: fsServerTimestamp(),
                 submittedAt: fsServerTimestamp(),
             }, { merge: true });
+            
+            const answerPromises = Object.entries(allAnswers).map(([qId, val]) => {
+                return fsSetDoc(fsDoc(db, 'exam_sessions', sessionId, 'answers', `${nim}_${qId}`), {
+                    question_id: qId,
+                    answer: val || '',
+                    timestamp: fsServerTimestamp()
+                });
+            });
+            await Promise.all(answerPromises);
 
             clearInterval(heartbeatInterval);
             await rtdbUpdate(rtdbRef(rtdb, `live_sessions/${sessionId}`), {
@@ -955,9 +999,16 @@ export function onUnmount() {
 
     if (pasteHandler) document.removeEventListener('paste', pasteHandler);
     if (visibilityHandler) document.removeEventListener('visibilitychange', visibilityHandler);
+    if (window._sendHeartbeatExam) {
+        document.removeEventListener('touchstart', window._sendHeartbeatExam);
+        document.removeEventListener('scroll', window._sendHeartbeatExam, { capture: true });
+        delete window._sendHeartbeatExam;
+    }
     if (autoSaveInterval) clearInterval(autoSaveInterval);
     if (timerInterval) clearInterval(timerInterval);
+    if (heartbeatInterval) clearInterval(heartbeatInterval);
     if (proctorListener) {
+        proctorListener();
         proctorListener = null;
     }
     document.getElementById('proctor-blur')?.remove();
@@ -965,5 +1016,6 @@ export function onUnmount() {
     visibilityHandler = null;
     autoSaveInterval = null;
     timerInterval = null;
+    heartbeatInterval = null;
     _autoSubmitOnUnmount = null;
 }

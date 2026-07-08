@@ -7,6 +7,7 @@ import { Calendar, Search, Play, Square, Users, Building, X, Save, Trash2 } from
 import { Link } from 'react-router-dom';
 import Swal from 'sweetalert2';
 import { sendExamStartedNotification } from '../lib/fcm_service';
+import { PageGuide } from '../components/ui/PageGuide';
 
 interface Exam {
   id: string;
@@ -313,6 +314,7 @@ export const ExamSchedulePage = () => {
   return (
     <AdminLayout>
       <div className="p-6 h-full overflow-y-auto">
+        <PageGuide text="Setelah soal disetujui, Admin harus memilih Ruangan dan Pengawas untuk sesi tersebut. Setelah ditugaskan, Anda bisa mengatur status ujian menjadi 'Siaga' agar otomatis berjalan sesuai waktu, atau memulai sesi secara manual." />
         <div className="flex justify-between items-center mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Jadwal & Penugasan Ujian</h1>

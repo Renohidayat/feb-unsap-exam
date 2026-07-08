@@ -30,6 +30,8 @@
 html {
   touch-action: pan-x pan-y;
   -ms-touch-action: pan-x pan-y;
+  width: 100%;
+  overflow-x: hidden;
 }
 
 button, input, select, textarea, label, a {
@@ -55,10 +57,12 @@ input, textarea {
 
 #app {
   width: 100%;
-  min-height: 100vh;
+  height: 100vh;
+  height: 100dvh;
   display: flex;
   flex-direction: column;
   position: relative;
+  overflow-x: hidden;
 }
 
 /* Base Screen layouts */
@@ -72,6 +76,8 @@ input, textarea {
   margin: 0 auto;
   position: relative;
   overflow-y: auto;
+  overflow-x: hidden;
+  -webkit-overflow-scrolling: touch;
   animation: slideUpFade 0.4s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
@@ -699,3 +705,31 @@ p { margin-bottom: var(--spacing-md); }
   background: #3e3e5a;
 }
 
+/* Watermark Overlay for Exam Screen */
+.watermark-overlay {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none; /* Let clicks pass through */
+  z-index: 999; /* Cover everything */
+  display: flex;
+  flex-direction: column;
+  justify-content: space-evenly;
+  overflow: hidden;
+  opacity: 0.15; /* Make it subtle */
+}
+
+.watermark-text {
+  font-size: 24px;
+  font-weight: bold;
+  color: #000;
+  transform: rotate(-30deg);
+  white-space: nowrap;
+  text-align: center;
+  width: 200%;
+  margin-left: -50%;
+  user-select: none;
+  -webkit-user-select: none;
+}

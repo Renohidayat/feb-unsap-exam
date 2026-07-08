@@ -165,7 +165,7 @@ class _BiometricScreenState extends ConsumerState<BiometricScreen>
 
     if (success && mounted && !_hasNavigated) {
       _hasNavigated = true;
-      context.go(AppRoutes.geofence);
+      context.go(AppRoutes.examDashboard);
     } else if (!success && ref.read(biometricProvider).attemptsLeft <= 0) {
       // Gagal 3x — kembali ke login dengan pesan error
       if (mounted && !_hasNavigated) {

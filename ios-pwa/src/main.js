@@ -8,17 +8,18 @@ style.textContent = `
   #bottom-nav {
     position: fixed;
     bottom: 0; left: 0; right: 0;
-    height: 60px;
+    padding-bottom: env(safe-area-inset-bottom);
     background: white;
     border-top: 1px solid #e0e0e0;
     display: none;
-    align-items: center;
+    align-items: stretch;
     justify-content: space-around;
     z-index: 50;
     box-shadow: 0 -2px 8px rgba(0,0,0,0.08);
   }
   .nav-item {
     flex: 1;
+    height: 60px;
     display: flex;
     flex-direction: column;
     align-items: center;

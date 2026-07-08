@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/layout/AdminLayout';
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { BookOpen, Users, AlertTriangle, CheckCircle, ArrowRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { PageGuide } from '../components/ui/PageGuide';
 
 export const DashboardPage = () => {
   const [stats, setStats] = useState({ activeExams: 0, onlineStudents: 0, violationsToday: 0, submitted: 0 });
@@ -60,6 +61,7 @@ export const DashboardPage = () => {
   return (
     <AdminLayout>
       <div className="p-6 h-full overflow-y-auto">
+        <PageGuide text="Halaman ini menampilkan ringkasan aktivitas secara keseluruhan. Anda dapat melihat jumlah ujian yang sedang aktif, peserta yang sedang online mengerjakan soal, serta tren pelanggaran yang terjadi hari ini. Gunakan tautan akses cepat di bawah untuk navigasi instan." />
         <div className="mb-8">
           <h1 className="text-2xl font-bold text-slate-800">Dashboard Utama</h1>
           <p className="text-slate-500">Ringkasan aktivitas ujian dan pelanggaran hari ini.</p>

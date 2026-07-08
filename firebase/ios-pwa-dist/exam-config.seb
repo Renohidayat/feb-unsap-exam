@@ -26,6 +26,14 @@
     <key>showTaskBar</key>
     <true/>
 
+    <!-- Izinkan akses lokasi GPS (Sangat Penting untuk iOS SEB) -->
+    <key>browserWindowAllowGeolocation</key>
+    <true/>
+    <key>mobileAllowGeolocation</key>
+    <true/>
+    <key>mobileEnableGeolocation</key>
+    <true/>
+
     <!-- Izinkan keluar dengan password -->
     <key>allowQuit</key>
     <true/>

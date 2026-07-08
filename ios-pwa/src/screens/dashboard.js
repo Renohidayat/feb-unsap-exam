@@ -1,7 +1,7 @@
 import { AuthService } from '../services/auth.js';
 import { db, rtdb } from '../services/firebase.js';
 import {
-    collection, query, where, getDocs, Timestamp
+    collection, query, where, getDocs, Timestamp, onSnapshot
 } from 'firebase/firestore';
 import { ref as dbRef, onChildAdded, off } from 'firebase/database';
 
@@ -38,6 +38,8 @@ function formatWaktu(startDate, durasiMenit) {
 }
 
 let _rtdbListener = null;
+let _examsUnsub = null;
+let _sessionsUnsub = null;
 
 export async function render() {
     const profile = AuthService.getProfile();
@@ -48,7 +50,7 @@ export async function render() {
 
     const container = document.createElement('div');
     container.className = 'screen';
-    container.style.paddingBottom = '70px'; // space for bottom nav
+    container.style.paddingBottom = 'calc(80px + env(safe-area-inset-bottom))'; // space for bottom nav
     container.innerHTML = `
         <!-- Header Gradasi Bulat -->
         <header class="app-header" style="background: linear-gradient(135deg, #090722, #ee9108); color: white; padding: 24px 20px 48px !important; margin: -16px -16px -40px; border-bottom: none !important; border-radius: 0 0 30px 30px; position: relative; overflow: hidden; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);">
@@ -137,6 +139,8 @@ export async function render() {
     let _allExams = [];
     let _finishedSessionIds = new Set();
     let _activeFilter = 'Semua';
+    let _rawExamsDocs = [];
+    let _rawSessionsDocs = [];
 
     // Bell notification navigates to /notifications
     notifBtn.addEventListener('click', () => {
@@ -190,8 +194,8 @@ export async function render() {
         const now = new Date();
         
         const displayList = _allExams.filter(exam => {
-            const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
-            const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
+            const startTime = exam._parsedStartTime;
+            const endTime = new Date(startTime.getTime() + exam._parsedDuration * 60000);
             const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime;
 
             if (_activeFilter === 'Semua') {
@@ -209,8 +213,8 @@ export async function render() {
         // Sort: Active (1) -> Upcoming (2) -> Completed (3)
         displayList.sort((a, b) => {
             const getPriority = (exam) => {
-                const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
-                const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
+                const startTime = exam._parsedStartTime;
+                const endTime = new Date(startTime.getTime() + exam._parsedDuration * 60000);
                 if (_finishedSessionIds.has(exam.id) || now >= endTime) return 3;
                 if (now >= new Date(startTime.getTime() - TOLERANSI_MENIT * 60000)) return 1;
                 return 2;
@@ -220,9 +224,7 @@ export async function render() {
             const pB = getPriority(b);
             if (pA !== pB) return pA - pB;
 
-            const timeA = a.start_time?.toDate ? a.start_time.toDate().getTime() : 0;
-            const timeB = b.start_time?.toDate ? b.start_time.toDate().getTime() : 0;
-            return timeA - timeB;
+            return a._parsedStartTime.getTime() - b._parsedStartTime.getTime();
         });
 
         if (displayList.length === 0) {
@@ -237,14 +239,15 @@ export async function render() {
 
         examList.innerHTML = '';
         displayList.forEach(exam => {
-            const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
-            const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
+            const startTime = exam._parsedStartTime;
+            const endTime = new Date(startTime.getTime() + exam._parsedDuration * 60000);
             const toleranceEnd = new Date(startTime.getTime() + TOLERANSI_MENIT * 60000);
             
-            const isActive = exam.status === 'active';
-            const canStart = isActive && now >= new Date(startTime.getTime() - TOLERANSI_MENIT * 60000) && now < endTime;
+            const status = exam.status || '';
+            const isActive = status === 'active';
+            const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime || status === 'completed' || status === 'ended';
+            const canStart = isActive && now >= new Date(startTime.getTime() - TOLERANSI_MENIT * 60000) && !isCompleted;
             const isLate = canStart && now > toleranceEnd;
-            const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime;
 
             let btnText = 'Mulai Ujian';
             let btnClass = 'btn-primary';
@@ -321,7 +324,7 @@ export async function render() {
                 const params = {
                     examId: exam.id,
                     name: exam.course_name || exam.title,
-                    duration: exam.duration_minutes,
+                    duration: exam._parsedDuration,
                     courseId: exam.course_id || '',
                     courseName: exam.course_name || exam.title,
                     totalQuestions: exam.totalQuestions || 0,
@@ -350,26 +353,27 @@ export async function render() {
         });
     };
 
-    // ── Load exams from Firestore ──
-    const loadExams = async () => {
+    // ── Load exams from Firestore (Realtime) ──
+    const processData = () => {
         try {
             const now = new Date();
-            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
-            const fetchStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000); // 7 hari lalu
-
-            const q = query(
-                collection(db, 'exams'),
-                where('start_time', '>=', Timestamp.fromDate(fetchStart))
-            );
-            const snap = await getDocs(q);
-
             const studentJurusan = (profile.jurusan || '').toLowerCase().trim();
             const studentSemester = parseInt(profile.semester || '0');
             const studentKelas = (profile.className || '').trim().toUpperCase();
-            const isS2 = studentJurusan.includes('magister') || studentJurusan.includes('pasca') || studentJurusan === 'magister manajemen';
+            const isS2 = studentJurusan.includes('magister') || studentJurusan.includes('pasca') || studentJurusan.includes('s2') || studentJurusan === 'magister manajemen' || studentJurusan === 'magister management';
+
+            // Process sessions
+            _finishedSessionIds.clear();
+            _rawSessionsDocs.forEach(d => {
+                const s = d.data();
+                const st = s.status || '';
+                if (st === 'submitted' || st === 'completed' || st === 'kicked') {
+                    if (s.examId) _finishedSessionIds.add(s.examId);
+                }
+            });
 
             // Filter exams based on student profile
-            _allExams = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(exam => {
+            _allExams = _rawExamsDocs.map(d => ({ id: d.id, ...d.data() })).filter(exam => {
                 const status = exam.status || '';
                 if (status !== 'active' && status !== 'scheduled' && status !== 'completed' && status !== 'ended' && status !== 'standby') return false;
 
@@ -395,46 +399,42 @@ export async function render() {
 
                 // Filter kelas
                 if (studentKelas) {
-                    const examKelas = Array.isArray(exam.kelas)
-                        ? exam.kelas.map(k => String(k).trim().toUpperCase())
-                        : [String(exam.kelas || '').trim().toUpperCase()];
-                    
-                    let classMatch = false;
-                    for (let ek of examKelas) {
-                        if (!ek) continue;
-                        if (studentKelas === ek || 
-                            studentKelas.includes(' ' + ek) || 
-                            studentKelas.endsWith('-' + ek) || 
-                            studentKelas.endsWith(ek) ||
-                            ek.includes(studentKelas)) {
-                            classMatch = true;
-                            break;
-                        }
+                    let examKelas = [];
+                    if (Array.isArray(exam.kelas)) {
+                        examKelas = exam.kelas.map(k => String(k).trim().toUpperCase()).filter(k => k);
+                    } else if (exam.kelas) {
+                        examKelas = [String(exam.kelas).trim().toUpperCase()].filter(k => k);
                     }
-                    if (examKelas.length > 0 && !classMatch) return false;
+                    
+                    if (examKelas.length > 0) {
+                        let classMatch = false;
+                        for (let ek of examKelas) {
+                            if (studentKelas === ek || 
+                                studentKelas.includes(' ' + ek) || 
+                                studentKelas.endsWith('-' + ek) || 
+                                studentKelas.endsWith(ek) ||
+                                ek.includes(studentKelas)) {
+                                classMatch = true;
+                                break;
+                            }
+                        }
+                        if (!classMatch) return false;
+                    }
                 }
 
                 return true;
             });
 
-            // Fetch finished session statuses
-            _finishedSessionIds.clear();
-            const { doc: fsDoc, getDoc: fsGetDoc } = await import('firebase/firestore');
-            
-            for (const exam of _allExams) {
-                const sessionId = `${exam.id}_${profile.nim}`;
-                try {
-                    const sessionSnap = await fsGetDoc(fsDoc(db, 'exam_sessions', sessionId));
-                    if (sessionSnap.exists()) {
-                        const st = sessionSnap.data().status || '';
-                        if (st === 'submitted' || st === 'completed' || st === 'kicked') {
-                            _finishedSessionIds.add(exam.id);
-                        }
-                    }
-                } catch(e) {
-                    console.warn('[Dashboard] Error checking session status for', exam.id, e);
-                }
-            }
+            // Normalize fields inside _allExams for consistent usage
+            _allExams = _allExams.map(exam => {
+                const rawStart = exam.start_time || exam.startTime;
+                exam._parsedStartTime = rawStart?.toDate ? rawStart.toDate() : new Date();
+                
+                const rawDuration = exam.duration_minutes ?? exam.duration;
+                exam._parsedDuration = (typeof rawDuration === 'number' && !isNaN(rawDuration)) ? rawDuration : 120;
+                
+                return exam;
+            });
 
             // Calculate statistics
             let berlangsung = 0;
@@ -442,9 +442,10 @@ export async function render() {
             let selesai = 0;
 
             _allExams.forEach(exam => {
-                const startTime = exam.start_time?.toDate ? exam.start_time.toDate() : new Date();
-                const endTime = new Date(startTime.getTime() + (exam.duration_minutes || 0) * 60000);
-                const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime;
+                const startTime = exam._parsedStartTime;
+                const endTime = new Date(startTime.getTime() + exam._parsedDuration * 60000);
+                const status = exam.status || '';
+                const isCompleted = _finishedSessionIds.has(exam.id) || now >= endTime || status === 'completed' || status === 'ended';
 
                 if (isCompleted) {
                     selesai++;
@@ -465,7 +466,43 @@ export async function render() {
 
         } catch(e) {
             console.error(e);
-            examList.innerHTML = `<div style="color:red; padding:16px; text-align:center; font-weight:500;">Gagal memuat ujian: ${e.message}</div>`;
+            examList.innerHTML = `<div style="color:red; padding:16px; text-align:center; font-weight:500;">Gagal memproses data ujian: ${e.message}</div>`;
+        }
+    };
+
+    const loadExams = () => {
+        try {
+            const now = new Date();
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+            const fetchStart = new Date(todayStart.getTime() - 7 * 24 * 60 * 60 * 1000); // 7 hari lalu
+
+            const qExams = query(
+                collection(db, 'exams'),
+                where('start_time', '>=', Timestamp.fromDate(fetchStart))
+            );
+
+            _examsUnsub = onSnapshot(qExams, (snap) => {
+                _rawExamsDocs = snap.docs;
+                processData();
+            }, (err) => {
+                console.error("Error fetching exams:", err);
+            });
+
+            const qSessions = query(
+                collection(db, 'exam_sessions'),
+                where('userId', '==', profile.nim)
+            );
+
+            _sessionsUnsub = onSnapshot(qSessions, (snap) => {
+                _rawSessionsDocs = snap.docs;
+                processData();
+            }, (err) => {
+                console.error("Error fetching sessions:", err);
+            });
+
+        } catch(e) {
+            console.error(e);
+            examList.innerHTML = `<div style="color:red; padding:16px; text-align:center; font-weight:500;">Gagal memulai listener: ${e.message}</div>`;
         }
     };
 
@@ -480,7 +517,7 @@ export async function render() {
         });
     });
 
-    await loadExams();
+    loadExams();
 
     // ── Listen RTDB untuk notifikasi ujian dimulai ──
     const notifRef = dbRef(rtdb, 'notifications/exam_started');
@@ -500,7 +537,7 @@ export async function render() {
         banner.style.cssText = 'position:fixed;top:16px;left:16px;right:16px;background:#2e7d32;color:white;padding:14px 16px;border-radius:12px;z-index:200;font-size:14px;font-weight:bold;box-shadow:0 4px 12px rgba(0,0,0,0.3);animation: slideUpFade 0.3s;';
         banner.innerHTML = `&#128226; ${data.title || 'Sesi Ujian Dimulai!'}<br><span style="font-weight:normal;font-size:12px;">${data.body || 'Segera masuk ke ujian Anda.'}</span>`;
         document.body.appendChild(banner);
-        setTimeout(() => { banner.remove(); loadExams(); }, 6000);
+        setTimeout(() => { banner.remove(); }, 6000);
     });
 
     return container;
@@ -511,5 +548,13 @@ export function onUnmount() {
         const notifRef = dbRef(rtdb, 'notifications/exam_started');
         off(notifRef, 'child_added', _rtdbListener);
         _rtdbListener = null;
+    }
+    if (_examsUnsub) {
+        _examsUnsub();
+        _examsUnsub = null;
+    }
+    if (_sessionsUnsub) {
+        _sessionsUnsub();
+        _sessionsUnsub = null;
     }
 }

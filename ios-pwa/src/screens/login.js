@@ -54,7 +54,8 @@ export async function render() {
         <div style="text-align: center; color: var(--text-secondary); font-size: 11px; margin-top: 24px; margin-bottom: 24px; line-height: 1.5; opacity: 0.7; font-weight: 500; z-index: 10;">
             © 2026 SIPENA FEB. All Rights Reserved.<br>
             Fakultas Ekonomi dan Bisnis<br>
-            Universitas Sebelas April
+            Universitas Sebelas April<br>
+            <span style="display:inline-block; margin-top:8px; padding:2px 6px; background:rgba(0,0,0,0.1); border-radius:4px; font-weight:bold; color:red;">Versi 2.2 (Sistem Anti-Cache)</span>
         </div>
 
         <!-- Bantuan Dialog -->
@@ -129,8 +130,11 @@ export async function render() {
         const result = await AuthService.loginWithNim(nim, formattedDob);
         
         if (result.success) {
-            window.appRouter.navigate('/geofence');
+            window.appRouter.navigate('/exam-dashboard');
         } else {
+            // Tampilkan alert error dari sistem agar bisa dibaca jelas oleh pengguna
+            alert(`[DEBUG] Error detail:\n${result.message}`);
+            
             errorMsg.textContent = result.message || 'Login gagal. Periksa NIM dan Tanggal Lahir.';
             errorMsg.style.display = 'block';
             loginBtn.disabled = false;

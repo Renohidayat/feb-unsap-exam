@@ -49,22 +49,33 @@ class FirebaseService {
     required String tanggalLahir, // Format: DD/MM/YYYY
   }) async {
     try {
-      // Cari user di Firestore berdasarkan NIM
-      final querySnapshot = await _firestore
+      // Login anonymous TERLEBIH DAHULU untuk akses Firestore sesuai aturan keamanan
+      await _auth.signInAnonymously();
+
+      // Ambil user di Firestore langsung dari Document ID (NIM)
+      // (Kita tidak bisa pakai .where() karena Firestore melarang 'list' query secara publik)
+      final docSnapshot = await _firestore
           .collection('users')
-          .where('nim_nip', isEqualTo: nim)
-          .where('role', isEqualTo: 'student')
-          .limit(1)
+          .doc(nim)
           .get();
 
-      if (querySnapshot.docs.isEmpty) {
+      if (!docSnapshot.exists) {
         throw FirebaseAuthException(
           code: 'user-not-found',
           message: 'NIM tidak terdaftar dalam sistem.',
         );
       }
 
-      final userData = querySnapshot.docs.first.data();
+      final userData = docSnapshot.data()!;
+      
+      // Pastikan bukan akun admin yang login lewat aplikasi mahasiswa
+      if (userData['role'] != null && userData['role'] != 'student') {
+        throw FirebaseAuthException(
+          code: 'user-not-found',
+          message: 'NIM tidak terdaftar dalam sistem.',
+        );
+      }
+
       final storedTanggalLahir = userData['tanggal_lahir'] as String?;
 
       // Verifikasi tanggal lahir (keduanya dinormalisasi terlebih dahulu)
@@ -76,10 +87,9 @@ class FirebaseService {
         );
       }
 
-      // Login anonymous untuk development
-      final uid = querySnapshot.docs.first.id;
-      debugPrint('[FirebaseService] Login berhasil untuk NIM: $nim, UID: $uid. Melakukan sign in anonymous untuk development.');
-      await _auth.signInAnonymously();
+      final uid = docSnapshot.id;
+      debugPrint('[FirebaseService] Login berhasil untuk NIM: $nim, UID: $uid');
+      
       
       // Return seluruh data user dari Firestore
       return {

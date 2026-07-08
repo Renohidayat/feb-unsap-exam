@@ -4,6 +4,7 @@ import { db } from '../lib/firebase';
 import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { ChevronDown, ChevronUp, Save, CheckCircle } from 'lucide-react';
+import { PageGuide } from '../components/ui/PageGuide';
 
 interface Answer {
   id: string;
@@ -243,6 +244,7 @@ export const GradingPage = () => {
   return (
     <AdminLayout>
       <div className="p-6 h-full overflow-y-auto">
+        <PageGuide text="Di halaman ini Anda dapat memberikan nilai untuk soal bertipe non-pilihan ganda (Essay, Perhitungan, Uraian Singkat). Pilihan Ganda sudah dinilai otomatis oleh sistem. Klik nama mahasiswa untuk melihat jawabannya. Jika sudah selesai, klik 'Finalisasi Nilai' agar rekapitulasi tersimpan permanen." />
         <div className="mb-6">
           <h1 className="text-2xl font-bold text-slate-800">Penilaian & Koreksi</h1>
           <p className="text-slate-500">Berikan nilai untuk jawaban esai mahasiswa.</p>

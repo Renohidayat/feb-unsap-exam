@@ -33,7 +33,7 @@ export async function render(params) {
 
     const dashboardBtn = container.querySelector('#dashboard-btn');
     dashboardBtn.addEventListener('click', () => {
-        window.appRouter.navigate('/dashboard');
+        window.appRouter.navigate('/exam-dashboard');
     });
 
     return container;

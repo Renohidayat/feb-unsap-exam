@@ -6,6 +6,7 @@ import { CheckCircle2, XCircle, Eye, Loader2, X, Clock, BookOpen, Users, Calenda
 import { useAuth } from '../contexts/AuthContext';
 import { createNotification } from '../lib/notifications';
 import Swal from 'sweetalert2';
+import { PageGuide } from '../components/ui/PageGuide';
 
 type FilterStatus = 'menunggu_approval' | 'scheduled' | 'ditolak' | 'all';
 
@@ -146,7 +147,7 @@ export const ApprovalPage = () => {
   return (
     <AdminLayout headerContent={<h1 className="text-xl font-bold text-slate-800">Approval Soal Ujian</h1>}>
       <div className="p-6 max-w-6xl mx-auto space-y-6">
-
+        <PageGuide text="Tinjau dan setujui soal ujian yang diajukan oleh Dosen. Anda dapat melihat preview soal secara lengkap sebelum menyetujuinya. Jika ada kesalahan, Anda bisa menolak dengan memberikan catatan perbaikan agar Dosen dapat merevisinya." />
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Review &amp; Persetujuan Ujian</h1>
           <p className="text-slate-500 text-sm">Tinjau soal ujian yang diajukan dosen sebelum dipublikasikan ke mahasiswa.</p>

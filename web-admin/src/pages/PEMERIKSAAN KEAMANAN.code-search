@@ -1,0 +1,53 @@
+# Query: PEMERIKSAAN KEAMANAN
+# ContextLines: 1
+
+11 results - 5 files
+
+WIREFRAME_MOBILE_APP.md:
+  103  ║                                      ║
+  104: ║         PEMERIKSAAN KEAMANAN      ║
+  105  ║    ─────────────────────────────     ║
+
+  144  **Komponen:**
+  145: - Judul "Pemeriksaan Keamanan" + deskripsi
+  146  - Animasi shield/scanning (Lottie)
+
+android-app\README.md:
+  172  
+  173: > ℹ️ **Catatan**: Beberapa pemeriksaan keamanan (developer options, USB debug) akan selalu **gagal** di emulator karena emulator memang menggunakan test-keys. Gunakan perangkat fisik untuk testing penuh.
+  174  
+
+android-app\lib\providers\device_security_provider.dart:
+  69  
+  70:   /// Mulai proses pemeriksaan keamanan perangkat
+  71    Future<void> startSecurityChecks() async {
+
+android-app\lib\screens\integrity_gate_screen.dart:
+    2  // integrity_gate_screen.dart — SCR-M02: OS Integrity Gate
+    3: // Pemeriksaan keamanan perangkat berurutan dengan animasi shield
+    4  // Styled to match reference security_screen design
+
+   36  
+   37:     // Mulai pemeriksaan keamanan setelah widget mount
+   38      WidgetsBinding.instance.addPostFrameCallback((_) {
+
+  135                          Text(
+  136:                           'PEMERIKSAAN KEAMANAN',
+  137                            style: TextStyle(
+
+  259                            securityState.isRunning
+  260:                               ? 'Pemeriksaan keamanan...'
+  261                                : 'Pemeriksaan selesai.',
+
+android-app\lib\services\device_check_service.dart:
+   1  // ============================================================
+   2: // device_check_service.dart — Layanan Pemeriksaan Keamanan Perangkat
+   3  // Deteksi root, custom ROM, developer options, USB debug, dual apps
+
+  11  
+  12: /// Model untuk hasil satu pemeriksaan keamanan
+  13  class SecurityCheckResult {
+
+  24  
+  25: /// Service yang menjalankan semua pemeriksaan keamanan perangkat Android
+  26  class DeviceCheckService {

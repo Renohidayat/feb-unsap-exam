@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { Plus, Edit2, Trash2, X } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { PageGuide } from '../components/ui/PageGuide';
 
 interface Course {
   id: string;
@@ -197,6 +198,7 @@ export const QuestionBankPage = () => {
   return (
     <AdminLayout>
       <div className="p-6 h-full overflow-y-auto">
+        <PageGuide text="Simpan dan kelola koleksi soal ujian Anda di sini. Anda dapat membuat soal Pilihan Ganda, Essay, Perhitungan, atau Uraian Singkat. Soal yang disimpan di Bank Soal dapat digunakan kembali saat Anda membuat sesi ujian baru." />
         <div className="flex justify-between items-center mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Bank Soal</h1>
@@ -301,13 +303,24 @@ export const QuestionBankPage = () => {
                 </div>
               </div>
               {formData.question_type === 'pilgan' ? (
-                <div className="grid grid-cols-2 gap-4">
-                  {['a','b','c','d'].map(opt => (
-                    <div key={opt} className="flex gap-2 items-center">
-                      <span className="font-bold uppercase text-slate-500 w-5">{opt}.</span>
-                      <input className="w-full p-2 border border-slate-200 rounded-lg focus:border-[#aa3bff] outline-none" value={formData.pilihan[opt as keyof typeof formData.pilihan]} onChange={e => setFormData({...formData, pilihan: {...formData.pilihan, [opt]: e.target.value}})} required placeholder={`Pilihan ${opt.toUpperCase()}`} />
-                    </div>
-                  ))}
+                <div className="space-y-2">
+                  <div className="text-sm font-medium text-slate-700 mb-1">Pilih kunci jawaban yang benar:</div>
+                  <div className="grid grid-cols-2 gap-4">
+                    {['a','b','c','d'].map(opt => (
+                      <div key={opt} className="flex gap-2 items-center bg-white p-2 rounded-lg border border-slate-100">
+                        <input 
+                          type="radio" 
+                          name="kunci_jawaban_bank" 
+                          checked={formData.kunci_jawaban === opt} 
+                          onChange={() => setFormData({...formData, kunci_jawaban: opt})} 
+                          className="w-4 h-4 cursor-pointer accent-[#aa3bff]" 
+                          title={`Jadikan ${opt.toUpperCase()} sebagai kunci jawaban`}
+                        />
+                        <span className="font-bold uppercase text-slate-500 w-5">{opt}.</span>
+                        <input className="w-full p-2 border border-slate-200 rounded-lg focus:border-[#aa3bff] outline-none" value={formData.pilihan[opt as keyof typeof formData.pilihan]} onChange={e => setFormData({...formData, pilihan: {...formData.pilihan, [opt]: e.target.value}})} required placeholder={`Pilihan ${opt.toUpperCase()}`} />
+                      </div>
+                    ))}
+                  </div>
                 </div>
               ) : formData.question_type === 'uraian' ? (
                 <div>

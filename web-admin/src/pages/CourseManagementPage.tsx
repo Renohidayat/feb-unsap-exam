@@ -5,6 +5,7 @@ import { AdminLayout } from '../components/layout/AdminLayout';
 import { useAuth } from '../contexts/AuthContext';
 import { Plus, Edit2, Trash2, Search, X } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { PageGuide } from '../components/ui/PageGuide';
 
 interface Course {
   id: string;
@@ -179,6 +180,7 @@ export const CourseManagementPage = () => {
   return (
     <AdminLayout>
       <div className="p-6 h-full overflow-y-auto">
+        <PageGuide text="Halaman ini digunakan untuk mengelola daftar mata kuliah beserta dosen pengampunya. Dosen pengampu yang ditugaskan akan memiliki akses untuk membuat soal ujian pada mata kuliah tersebut. Pastikan dosen yang bertugas sudah terdaftar." />
         <div className="flex justify-between items-center mb-6">
           <div>
             <h1 className="text-2xl font-bold text-slate-800">Manajemen Mata Kuliah</h1>

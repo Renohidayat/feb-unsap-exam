@@ -8,7 +8,7 @@ import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
 import logoUnsap from '../assets/logo_unsap.png';
 import Swal from 'sweetalert2';
-
+import { PageGuide } from '../components/ui/PageGuide';
 
 interface Exam {
   id: string;
@@ -93,20 +93,67 @@ export const AbsensiPage = () => {
     setLoading(true);
     try {
       const jurusanExam = exam.jurusan || exam.prodi || '';
-      const usersQuery = jurusanExam
-        ? query(collection(db, 'users'), where('role', '==', 'student'), where('jurusan', '==', jurusanExam))
-        : query(collection(db, 'users'), where('role', '==', 'student'));
-      const snap = await getDocs(usersQuery);
-      let stds: Student[] = snap.docs.map(d => ({
-        uid: d.id,
-        full_name: d.data().full_name || d.data().name || '-',
-        nim_nip: d.data().nim_nip || d.data().nim || '-',
-        class_name: d.data().class_name || d.data().kelas || '-',
-      }));
-      if (exam.kelas?.length > 0) {
-        const kelasNorm = exam.kelas.map(k => k.trim().toUpperCase());
-        stds = stds.filter(s => kelasNorm.includes((s.class_name || '').trim().toUpperCase()));
+      let stds: Student[] = [];
+
+      const originalClasses = exam.kelas?.map(k => k.trim()).filter(k => k) || [];
+      const upperClasses = originalClasses.map(k => k.toUpperCase());
+      const lowerClasses = originalClasses.map(k => k.toLowerCase());
+      const searchClasses = Array.from(new Set([...originalClasses, ...upperClasses, ...lowerClasses]));
+
+      if (searchClasses.length > 0) {
+        // Fetch users only for the specific classes (case variations included) to avoid downloading thousands of docs
+        const chunks = [];
+        for (let i = 0; i < searchClasses.length; i += 10) {
+            chunks.push(searchClasses.slice(i, i + 10));
+        }
+
+        const promises = [];
+        for (const chunk of chunks) {
+            promises.push(getDocs(query(collection(db, 'users'), where('class_name', 'in', chunk))));
+            promises.push(getDocs(query(collection(db, 'users'), where('kelas', 'in', chunk))));
+        }
+        
+        const snaps = await Promise.all(promises);
+        const uniqueUids = new Set<string>();
+        const kelasNorm = upperClasses;
+        
+        for (const snap of snaps) {
+            snap.docs.forEach(d => {
+                const data = d.data();
+                if (data.role !== 'student') return;
+                // strict match check with uppercase
+                const uClass = (data.class_name || data.kelas || '').trim().toUpperCase();
+                
+                if (kelasNorm.includes(uClass)) {
+                    // Check if jurusan matches (if specified)
+                    if (jurusanExam && data.jurusan && data.jurusan !== jurusanExam) return;
+
+                    if (!uniqueUids.has(d.id)) {
+                        uniqueUids.add(d.id);
+                        stds.push({
+                            uid: d.id,
+                            full_name: data.full_name || data.name || '-',
+                            nim_nip: data.nim_nip || data.nim || '-',
+                            class_name: data.class_name || data.kelas || '-',
+                        });
+                    }
+                }
+            });
+        }
+      } else {
+        // Fallback: If no class is specified, fallback to old behavior (may cause lag if data is huge)
+        const usersQuery = jurusanExam
+          ? query(collection(db, 'users'), where('role', '==', 'student'), where('jurusan', '==', jurusanExam))
+          : query(collection(db, 'users'), where('role', '==', 'student'));
+        const snap = await getDocs(usersQuery);
+        stds = snap.docs.map(d => ({
+          uid: d.id,
+          full_name: d.data().full_name || d.data().name || '-',
+          nim_nip: d.data().nim_nip || d.data().nim || '-',
+          class_name: d.data().class_name || d.data().kelas || '-',
+        }));
       }
+
       stds.sort((a, b) => (a.nim_nip || '').localeCompare(b.nim_nip || ''));
       setStudents(stds);
 
@@ -451,6 +498,7 @@ export const AbsensiPage = () => {
   return (
     <AdminLayout headerContent={<h1 className="text-xl font-bold text-slate-800">Absensi &amp; Berita Acara</h1>}>
       <div className="p-6 max-w-6xl mx-auto flex flex-col gap-6">
+        <PageGuide text="Pilih sesi ujian untuk melihat daftar mahasiswa di kelas tersebut. Anda bisa menggunakan tombol 'Auto-Detect dari Sesi Ujian' untuk menandai otomatis mahasiswa yang sudah login dan mengerjakan ujian. Klik 'Cetak Berita Acara' untuk mengunduh format PDF yang siap dicetak dan ditandatangani." />
         <div>
           <h1 className="text-2xl font-bold text-slate-800">Manajemen Absensi Ujian</h1>
           <p className="text-slate-500">Absensi otomatis terdeteksi dari data sesi ujian mahasiswa.</p>
