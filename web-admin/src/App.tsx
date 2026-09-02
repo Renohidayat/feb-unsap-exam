@@ -19,6 +19,7 @@ import { ImportDataPage } from './pages/ImportDataPage';
 import { ApprovalPage } from './pages/ApprovalPage';
 import { AbsensiPage } from './pages/AbsensiPage';
 import { GuidePage } from './pages/GuidePage';
+import { AboutTeamPage } from './pages/AboutTeamPage';
 
 function App() {
   return (
@@ -125,6 +126,12 @@ function App() {
         <Route path="/panduan" element={
           <ProtectedRoute>
             <GuidePage />
+          </ProtectedRoute>
+        } />
+        
+        <Route path="/tentang-tim" element={
+          <ProtectedRoute>
+            <AboutTeamPage />
           </ProtectedRoute>
         } />
         
