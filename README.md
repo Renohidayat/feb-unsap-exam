@@ -2,6 +2,13 @@
 
 <div align="center">
   <i>Platform Ujian Digital Terintegrasi Berbasis Real-Time Ekosistem untuk Fakultas Ekonomi dan Bisnis, Universitas Sebelas April (UNSAP).</i>
+  <br><br>
+  
+  ![Version](https://img.shields.io/badge/version-1.2.0-blue?style=flat-square)
+  ![Platform](https://img.shields.io/badge/platform-Android%20%7C%20iOS%20%7C%20Web-brightgreen?style=flat-square)
+  ![Firebase](https://img.shields.io/badge/backend-Firebase-orange?style=flat-square)
+  ![License](https://img.shields.io/badge/license-FEB%20UNSAP-purple?style=flat-square)
+  ![Contributors](https://img.shields.io/badge/contributors-3-yellow?style=flat-square)
 </div>
 
 ---
@@ -173,6 +180,21 @@ flutter run
 # Build APK rilis produksi
 flutter build apk --release
 ```
+
+---
+
+## 🤝 Kontributor
+
+Proyek ini dibangun oleh tim yang berdedikasi:
+
+| Nama | Peran | GitHub |
+| :--- | :--- | :--- |
+| M. Reno Hidayat | System Analyst & Lead Backend | - |
+| Osewa Palyama Sultan Khadir | Frontend Engineer (Mobile & Web) | [@pallyamasultan](https://github.com/pallyamasultan) |
+| Ferdy Rafi Fauzy | UI/UX Designer | - |
+
+> 📋 Lihat detail lengkap di [CONTRIBUTORS.md](./CONTRIBUTORS.md)  
+> 📝 Lihat catatan perubahan di [CHANGELOG.md](./CHANGELOG.md)
 
 ---
 

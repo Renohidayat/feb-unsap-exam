@@ -1,5 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
-import { LayoutDashboard, Users, BookOpen, Calendar, Radio, FileCheck, ShieldAlert, Settings, GraduationCap, ClipboardList, BarChart3, AlertTriangle, LogOut, Bell, Clock, CheckCircle2, Menu, X, HelpCircle } from 'lucide-react';
+import { LayoutDashboard, Users, BookOpen, Calendar, Radio, FileCheck, ShieldAlert, Settings, GraduationCap, ClipboardList, BarChart3, AlertTriangle, LogOut, Bell, Clock, CheckCircle2, Menu, X, HelpCircle, Heart } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import { collection, query, orderBy, limit, onSnapshot, where } from 'firebase/firestore';
@@ -157,6 +157,7 @@ export const AdminLayout = ({ children, headerContent }: Props) => {
     { label: 'Laporan Integritas', icon: ShieldAlert, path: '/laporan-integritas', roles: ['super_admin', 'admin_fakultas', 'dosen'] },
     { label: 'Pengaturan', icon: Settings, path: '/pengaturan', roles: ['super_admin'] },
     { label: 'Panduan Penggunaan', icon: HelpCircle, path: '/panduan', roles: ['super_admin', 'admin_fakultas', 'staff_pelayanan', 'dosen'] },
+    { label: 'Tentang Tim', icon: Heart, path: '/tentang-tim', roles: ['super_admin', 'admin_fakultas', 'staff_pelayanan', 'dosen'] },
   ];
 
   // Filter menu based on current user's role
